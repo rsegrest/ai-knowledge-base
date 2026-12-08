@@ -30,6 +30,8 @@ export interface ProviderConfig {
 
 export interface AppSettings {
   knowledgeBasePath: string | null
+  /** Wikis opened before, most recent first. Includes the current one. */
+  recentKnowledgeBases: string[]
   providers: ProviderConfig[]
   activeProviderId: string | null
   /** Extra instructions appended to the built-in llm-wiki prompt. */
@@ -82,6 +84,8 @@ export type IngestEvent =
   | { type: 'finished'; pagesWritten: string[]; errors: string[] }
 
 export interface IngestRequest {
+  /** The wiki the user saw when they confirmed. Ingest is refused if it is no longer the open one. */
+  root: string
   paths: string[]
   /** Optional guidance from the user, e.g. "focus on the test procedures". */
   note?: string

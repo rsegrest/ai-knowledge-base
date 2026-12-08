@@ -1,5 +1,5 @@
 import { app, BrowserWindow, dialog, ipcMain, net, protocol, shell } from 'electron'
-import { watch, type FSWatcher } from 'node:fs'
+import { existsSync, watch, type FSWatcher } from 'node:fs'
 import { readFile, writeFile, mkdir } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -59,11 +59,20 @@ function registerIpc(): void {
   ipcMain.handle('settings:get', () => getSettings())
   ipcMain.handle('settings:save', (_e, patch: Partial<AppSettings>) => {
     const before = getSettings().knowledgeBasePath
-    const next = saveSettings(patch)
-    if (next.knowledgeBasePath && next.knowledgeBasePath !== before) {
-      ensureKnowledgeBase(next.knowledgeBasePath)
-      watchKnowledgeBase()
+    const switching = patch.knowledgeBasePath !== undefined && patch.knowledgeBasePath !== before
+    if (switching && running.has('ingest'))
+      throw new Error('Documents are still being added to this wiki. Wait for that to finish, or stop it, before switching.')
+    if (switching && patch.knowledgeBasePath) {
+      if (!existsSync(patch.knowledgeBasePath)) throw new Error(`The folder ${patch.knowledgeBasePath} can't be found. Is the drive connected?`)
+      ensureKnowledgeBase(patch.knowledgeBasePath)
+      const recents = patch.recentKnowledgeBases ?? getSettings().recentKnowledgeBases
+      patch = {
+        ...patch,
+        recentKnowledgeBases: [patch.knowledgeBasePath, ...recents.filter((p) => p !== patch.knowledgeBasePath)].slice(0, 12)
+      }
     }
+    const next = saveSettings(patch)
+    if (switching) watchKnowledgeBase()
     return next
   })
 
@@ -110,6 +119,7 @@ function registerIpc(): void {
     })
     return r.canceled ? null : r.filePaths[0]
   })
+  ipcMain.handle('kb:exists', (_e, paths: string[]) => paths.map((p) => existsSync(p)))
   ipcMain.handle('kb:pickSources', async (_e, folders: boolean) => {
     const r = await dialog.showOpenDialog(win!, {
       title: folders ? 'Add folders to the knowledge base' : 'Add files to the knowledge base',
@@ -171,7 +181,9 @@ function registerIpc(): void {
     running.set('ingest', ctrl)
     try {
       const { conn } = connectionFor()
-      await ingest(kbRoot(), req.paths, conn, req.note, (e) => send('ingest:event', e), ctrl.signal)
+      // Guard against documents landing in a different wiki than the one the user confirmed.
+      if (req.root !== kbRoot()) throw new Error('The open wiki changed before adding started, so nothing was added. Please try again.')
+      await ingest(req.root, req.paths, conn, req.note, (e) => send('ingest:event', e), ctrl.signal)
     } catch (err) {
       send('ingest:event', { type: 'finished', pagesWritten: [], errors: [(err as Error).message] })
     } finally {
@@ -226,6 +238,8 @@ app.whenReady().then(() => {
   })
   registerIpc()
   const root = getSettings().knowledgeBasePath
+  if (root && !getSettings().recentKnowledgeBases.includes(root))
+    saveSettings({ recentKnowledgeBases: [root, ...getSettings().recentKnowledgeBases] })
   if (root) {
     try {
       ensureKnowledgeBase(root)

@@ -10,6 +10,8 @@ export interface Api {
   testProvider(providerId: string): Promise<TestResult>
 
   chooseKnowledgeBase(): Promise<string | null>
+  /** Which of these folders still exist (a wiki on an unplugged drive shows as missing). */
+  foldersExist(paths: string[]): Promise<boolean[]>
   pickSources(folders: boolean): Promise<string[]>
   tree(): Promise<FileNode[]>
   readFile(rel: string): Promise<string>

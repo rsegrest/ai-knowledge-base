@@ -9,6 +9,7 @@ Runs on macOS, Windows and Linux (including WSL2). Works with online AI services
 - **Drop in documents.** Drag files or whole folders into the window (or use **+ Files** / **+ Folder**). Originals are copied into `raw/` and never changed. The AI reads each one and writes or updates topic pages in `wiki/`. Reads Markdown, text, code, CSV, JSON, HTML, PDF and Word (.docx).
 - **Ask questions.** The chat looks in your wiki first, cites the pages and original files it used, and clearly says when your knowledge base doesn't cover something.
 - **Browse and edit.** A file browser, tabbed document viewer (Markdown, images, PDF) and a Markdown editor, in panes you can resize or hide.
+- **Keep several wikis.** Switch between them from the top of the sidebar. Each wiki has its own chat history, and the app always shows which wiki new documents will go into.
 - **Pick any AI provider.** Presets for Anthropic, OpenAI, Google Gemini, xAI Grok, OpenRouter, Ollama Cloud, plus Ollama, LM Studio and llama.cpp on your own computer, or any OpenAI-compatible server. Fetches the model list for you. API keys are encrypted with your operating system's keychain.
 
 ## Your knowledge base on disk

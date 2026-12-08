@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react'
 import type { IngestEvent } from '@shared/types'
+import { wikiName } from '../lib/sessions'
 
 interface Props {
+  /** The wiki these documents go into, shown to the user and checked again by the main process. */
+  root: string
   paths: string[]
   onClose: () => void
   onOpen: (path: string) => void
@@ -17,7 +20,7 @@ const STAGE_TEXT: Record<string, string> = {
   skipped: 'Skipped'
 }
 
-export default function IngestPanel({ paths, onClose, onOpen }: Props): React.JSX.Element {
+export default function IngestPanel({ root, paths, onClose, onOpen }: Props): React.JSX.Element {
   const [note, setNote] = useState('')
   const [phase, setPhase] = useState<'confirm' | 'running' | 'finished'>('confirm')
   const [rows, setRows] = useState<Row[]>([])
@@ -43,7 +46,7 @@ export default function IngestPanel({ paths, onClose, onOpen }: Props): React.JS
 
   const start = (): void => {
     setPhase('running')
-    window.api.startIngest({ paths, note: note.trim() || undefined })
+    window.api.startIngest({ root, paths, note: note.trim() || undefined })
   }
 
   const done = rows.filter((r) => r.stage === 'done' || r.stage === 'skipped').length
@@ -54,6 +57,9 @@ export default function IngestPanel({ paths, onClose, onOpen }: Props): React.JS
         <div className="modal-head">
           <h2>Add to knowledge base</h2>
           {phase !== 'running' && <button onClick={onClose}>{phase === 'finished' ? 'Close' : 'Cancel'}</button>}
+        </div>
+        <div className="ingest-target" title={root}>
+          Adding to the <strong>{wikiName(root)}</strong> wiki <span className="muted small">({root})</span>
         </div>
         {phase === 'confirm' && (
           <>

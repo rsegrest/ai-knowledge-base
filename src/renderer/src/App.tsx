@@ -6,7 +6,8 @@ import DocumentPane from './components/DocumentPane'
 import FileTree from './components/FileTree'
 import IngestPanel from './components/IngestPanel'
 import Settings from './components/Settings'
-import { loadSessions, newSession, saveSessions, type Session } from './lib/sessions'
+import WikiSwitcher from './components/WikiSwitcher'
+import { loadSessions, newSession, saveSessions, wikiName, type Session } from './lib/sessions'
 
 function useDarkMode(theme: AppSettings['theme'] | undefined): boolean {
   const query = window.matchMedia('(prefers-color-scheme: dark)')
@@ -23,11 +24,12 @@ export default function App(): React.JSX.Element {
   const [settings, setSettings] = useState<AppSettings | null>(null)
   const [showSettings, setShowSettings] = useState(false)
   const [tree, setTree] = useState<FileNode[]>([])
-  const [sessions, setSessions] = useState<Session[]>(() => {
-    const s = loadSessions()
-    return s.length ? s : [newSession()]
-  })
+  // Chats belong to the wiki they were asked in; `wiki` records which one this list is for.
+  const [chats, setChats] = useState<{ wiki: string | null; list: Session[] }>({ wiki: null, list: [newSession()] })
+  const sessions = chats.list
+  const setSessions = useCallback((fn: (all: Session[]) => Session[]) => setChats((c) => ({ ...c, list: fn(c.list) })), [])
   const [activeId, setActiveId] = useState(sessions[0].id)
+  const [ingesting, setIngesting] = useState(false)
   const [tabs, setTabs] = useState<string[]>([])
   const [activeTab, setActiveTab] = useState<string | null>(null)
   const [ingestPaths, setIngestPaths] = useState<string[] | null>(null)
@@ -48,7 +50,38 @@ export default function App(): React.JSX.Element {
     return window.api.onKbChanged(refreshTree)
   }, [refreshTree, settings?.knowledgeBasePath])
 
-  useEffect(() => saveSessions(sessions), [sessions])
+  const wiki = settings?.knowledgeBasePath ?? null
+  useEffect(() => {
+    if (!wiki) return
+    const loaded = loadSessions(wiki)
+    const list = [newSession(), ...loaded]
+    setChats({ wiki, list })
+    setActiveId(list[0].id)
+    setTabs([])
+    setActiveTab(null)
+  }, [wiki])
+  useEffect(() => {
+    if (chats.wiki) saveSessions(chats.wiki, chats.list)
+  }, [chats])
+  useEffect(
+    () =>
+      window.api.onIngestEvent((e) => {
+        if (e.type === 'start') setIngesting(true)
+        else if (e.type === 'finished') {
+          setIngesting(false)
+          refreshTree()
+        }
+      }),
+    [refreshTree]
+  )
+
+  const switchWiki = async (path: string): Promise<void> => {
+    if (path === wiki) return
+    setSettings(await window.api.saveSettings({ knowledgeBasePath: path }))
+  }
+  const forgetWiki = async (path: string): Promise<void> => {
+    setSettings(await window.api.saveSettings({ recentKnowledgeBases: (settings?.recentKnowledgeBases ?? []).filter((p) => p !== path) }))
+  }
   useEffect(() => {
     document.documentElement.classList.toggle('dark', dark)
   }, [dark])
@@ -57,9 +90,12 @@ export default function App(): React.JSX.Element {
   const activeProvider = settings?.providers.find((p) => p.id === settings.activeProviderId)
   const ready = !!activeProvider?.model
 
-  const updateSession = useCallback((id: string, update: (s: Session) => Session) => {
-    setSessions((all) => all.map((x) => (x.id === id ? update(x) : x)))
-  }, [])
+  const updateSession = useCallback(
+    (id: string, update: (s: Session) => Session) => {
+      setSessions((all) => all.map((x) => (x.id === id ? update(x) : x)))
+    },
+    [setSessions]
+  )
 
   const openFile = useCallback(
     (path: string) => {
@@ -152,6 +188,10 @@ export default function App(): React.JSX.Element {
           ☰
         </button>
         <span className="app-title">AI Knowledge Base</span>
+        <span className="muted">/</span>
+        <span className="topbar-wiki" title={settings.knowledgeBasePath}>
+          {wikiName(settings.knowledgeBasePath)}
+        </span>
         <span className="grow" />
         <span className="muted small">{activeProvider ? `${activeProvider.label} · ${activeProvider.model ?? 'no model'}` : 'No AI provider'}</span>
         <button onClick={() => setShowSettings(true)}>Settings</button>
@@ -162,7 +202,9 @@ export default function App(): React.JSX.Element {
 
       <Group orientation="horizontal" className="workspace">
         <Panel id="left" panelRef={leftPanel} defaultSize="22" minSize="14" collapsible collapsedSize={0}>
-          <Group orientation="vertical">
+          <div className="side-column">
+          <WikiSwitcher settings={settings} locked={ingesting || ingestPaths !== null} onSwitch={switchWiki} onForget={forgetWiki} />
+          <Group orientation="vertical" className="grow">
             <Panel id="sessions" defaultSize="40" minSize="15">
               <div className="side-section">
                 <div className="side-head">
@@ -200,6 +242,7 @@ export default function App(): React.JSX.Element {
               </div>
             </Panel>
           </Group>
+          </div>
         </Panel>
         <Separator className="sep-v" />
         <Panel id="chat" minSize="25">
@@ -211,10 +254,11 @@ export default function App(): React.JSX.Element {
         </Panel>
       </Group>
 
-      {dragging && <div className="drop-hint">Drop files or folders to add them to your knowledge base</div>}
+      {dragging && <div className="drop-hint">Drop to add to the “{wikiName(settings.knowledgeBasePath)}” wiki</div>}
       {showSettings && <Settings settings={settings} onChange={setSettings} onClose={() => setShowSettings(false)} />}
       {ingestPaths && (
         <IngestPanel
+          root={settings.knowledgeBasePath}
           paths={ingestPaths}
           onOpen={(p) => {
             setIngestPaths(null)

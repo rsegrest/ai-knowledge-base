@@ -17,6 +17,7 @@ const api: Api = {
   testProvider: (providerId: string): Promise<TestResult> => ipcRenderer.invoke('provider:test', providerId),
 
   chooseKnowledgeBase: (): Promise<string | null> => ipcRenderer.invoke('kb:choose'),
+  foldersExist: (paths: string[]): Promise<boolean[]> => ipcRenderer.invoke('kb:exists', paths),
   pickSources: (folders: boolean): Promise<string[]> => ipcRenderer.invoke('kb:pickSources', folders),
   tree: (): Promise<FileNode[]> => ipcRenderer.invoke('kb:tree'),
   readFile: (rel: string): Promise<string> => ipcRenderer.invoke('kb:read', rel),

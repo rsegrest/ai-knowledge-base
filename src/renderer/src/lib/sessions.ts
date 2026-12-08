@@ -14,18 +14,30 @@ export interface Session {
   updatedAt: number
 }
 
-const KEY = 'akb.sessions.v1'
+/** Chats used to be shared by every wiki; they now belong to the first wiki opened after upgrading. */
+const LEGACY_KEY = 'akb.sessions.v1'
+const keyFor = (wikiPath: string): string => `akb.sessions.v2:${wikiPath}`
 
-export function loadSessions(): Session[] {
+/** Each wiki has its own chat history, so answers from one wiki never show up beside another. */
+export function loadSessions(wikiPath: string): Session[] {
   try {
-    return JSON.parse(localStorage.getItem(KEY) ?? '[]')
+    const legacy = localStorage.getItem(LEGACY_KEY)
+    if (legacy !== null && localStorage.getItem(keyFor(wikiPath)) === null) {
+      localStorage.setItem(keyFor(wikiPath), legacy)
+      localStorage.removeItem(LEGACY_KEY)
+    }
+    return JSON.parse(localStorage.getItem(keyFor(wikiPath)) ?? '[]')
   } catch {
     return []
   }
 }
 
-export function saveSessions(sessions: Session[]): void {
-  localStorage.setItem(KEY, JSON.stringify(sessions.slice(0, 200)))
+export function saveSessions(wikiPath: string, sessions: Session[]): void {
+  localStorage.setItem(keyFor(wikiPath), JSON.stringify(sessions.filter((s) => s.messages.length).slice(0, 200)))
+}
+
+export function wikiName(path: string): string {
+  return path.split(/[\\/]/).filter(Boolean).pop() ?? path
 }
 
 export function newSession(): Session {

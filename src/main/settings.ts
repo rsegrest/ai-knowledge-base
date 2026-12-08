@@ -11,6 +11,7 @@ import type { AppSettings } from '@shared/types'
 
 const DEFAULTS: AppSettings = {
   knowledgeBasePath: null,
+  recentKnowledgeBases: [],
   providers: [],
   activeProviderId: null,
   customSystemPrompt: '',
