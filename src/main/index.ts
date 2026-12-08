@@ -9,8 +9,10 @@ import { getApiKey, getSettings, saveSettings, setApiKey } from './settings'
 import { explainError, listModels, streamChat, type Connection } from './providers'
 import { buildWikiContext, ensureKnowledgeBase, listTree, readSchema, safeResolve } from './wiki/store'
 import { ingest } from './wiki/ingest'
+import { setupUserData } from './userData'
 
 const here = dirname(fileURLToPath(import.meta.url))
+setupUserData()
 const FILE_SCHEME = 'kb-file'
 
 protocol.registerSchemesAsPrivileged([

@@ -48,6 +48,7 @@ Answers cite `wiki/...` and `raw/...` paths as markdown links; the renderer turn
 - **Schema file name** `AGENTS.md` (vendor-neutral) rather than `CLAUDE.md`.
 - **Two adapters cover all presets.** Gemini, Grok, OpenRouter, Ollama, LM Studio and llama.cpp all expose OpenAI-compatible endpoints. Native Gemini/Ollama APIs can be added later if needed.
 - **Keyword search, not embeddings,** for picking wiki pages. Fine for hundreds of pages; see roadmap.
+- **App data folder** is `ai-knowledge-base` (lowercase, no spaces) under `~/.config`, `~/Library/Application Support` or `%APPDATA%`. It holds settings, encrypted keys and chats; an older `AI Knowledge Base` folder is moved there on first launch.
 - **Chats are stored in the renderer's localStorage, one history per wiki**, not in the knowledge base folder, so they stay private to the machine.
 - **Linux without a keyring** (some WSL2 setups) stores API keys unencrypted in the user's profile folder rather than refusing to save them.
 - **No code signing** yet for macOS or Windows.
