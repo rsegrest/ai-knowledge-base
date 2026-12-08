@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Builds and packages a flavor: node scripts/dist-flavor.mjs <flavor> [electron-builder args...]
 // Example: node scripts/dist-flavor.mjs acme --win
-// Uses <flavor>-overlay/electron-builder.yml (or $FLAVOR_DIR/electron-builder.yml) when present.
+// Uses <flavor>-overlay/electron-builder.yml (or $FLAVOR_DIR/electron-builder.yml) when present,
+// and the overlay's branding/ folder (icons) as electron-builder's buildResources.
 import { spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -22,4 +23,11 @@ const run = (cmd, args) => {
 run('npm', ['run', 'build'])
 if (rest.includes('--build-only')) process.exit(0)
 const config = join(dir, 'electron-builder.yml')
-run('npx', ['electron-builder', ...(existsSync(config) ? ['--config', config] : []), ...rest])
+const branding = join(dir, 'branding')
+run('npx', [
+  'electron-builder',
+  ...(existsSync(config) ? ['--config', config] : []),
+  // Resolve icons from the overlay wherever it lives, not relative to this repo.
+  ...(existsSync(branding) ? [`-c.directories.buildResources=${branding}`] : []),
+  ...rest
+])
