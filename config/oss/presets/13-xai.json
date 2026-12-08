@@ -1,0 +1,11 @@
+{
+  "id": "xai",
+  "label": "xAI (Grok)",
+  "kind": "openai-compatible",
+  "baseUrl": "https://api.x.ai/v1",
+  "needsKey": true,
+  "local": false,
+  "publicCloud": true,
+  "docsUrl": "https://console.x.ai",
+  "hint": "Grok models. Needs an xAI API key."
+}

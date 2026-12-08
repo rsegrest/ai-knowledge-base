@@ -1,0 +1,10 @@
+{
+  "id": "llamacpp",
+  "label": "llama.cpp server (on this computer)",
+  "kind": "openai-compatible",
+  "baseUrl": "http://localhost:8080/v1",
+  "needsKey": false,
+  "local": true,
+  "docsUrl": "https://github.com/ggml-org/llama.cpp",
+  "hint": "Run llama-server with a GGUF model."
+}

@@ -1,0 +1,11 @@
+{
+  "id": "openai",
+  "label": "OpenAI (ChatGPT)",
+  "kind": "openai-compatible",
+  "baseUrl": "https://api.openai.com/v1",
+  "needsKey": true,
+  "local": false,
+  "publicCloud": true,
+  "docsUrl": "https://platform.openai.com/api-keys",
+  "hint": "GPT models. Needs an API key from the OpenAI platform."
+}

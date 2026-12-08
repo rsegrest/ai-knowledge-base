@@ -1,0 +1,16 @@
+{
+  "id": "anthropic",
+  "label": "Anthropic (Claude)",
+  "kind": "anthropic",
+  "baseUrl": "https://api.anthropic.com/v1",
+  "needsKey": true,
+  "local": false,
+  "publicCloud": true,
+  "docsUrl": "https://console.anthropic.com/settings/keys",
+  "hint": "Claude models. Needs an API key from the Anthropic Console.",
+  "suggestedModels": [
+    "claude-opus-5-5",
+    "claude-sonnet-5-5",
+    "claude-haiku-5-5"
+  ]
+}

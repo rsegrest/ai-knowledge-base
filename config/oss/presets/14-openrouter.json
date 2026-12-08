@@ -1,0 +1,11 @@
+{
+  "id": "openrouter",
+  "label": "OpenRouter",
+  "kind": "openai-compatible",
+  "baseUrl": "https://openrouter.ai/api/v1",
+  "needsKey": true,
+  "local": false,
+  "publicCloud": true,
+  "docsUrl": "https://openrouter.ai/keys",
+  "hint": "One key for hundreds of models from many companies."
+}

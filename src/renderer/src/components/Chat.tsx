@@ -37,7 +37,7 @@ export default function Chat({ session, onChange, onOpen, ready, onOpenSettings 
         const last = { ...msgs[msgs.length - 1] } as UiMessage
         if (e.type === 'delta') last.content += e.text
         else if (e.type === 'sources') last.sources = e.sources
-        else if (e.type === 'usage') last.usage = { inputTokens: e.inputTokens, outputTokens: e.outputTokens }
+        else if (e.type === 'usage') last.usage = { inputTokens: e.inputTokens, outputTokens: e.outputTokens, estimated: e.estimated }
         else if (e.type === 'error') last.error = e.message
         msgs[msgs.length - 1] = last
         return { ...s, messages: msgs, updatedAt: Date.now() }
@@ -66,7 +66,7 @@ export default function Chat({ session, onChange, onOpen, ready, onOpenSettings 
     setInput('')
     busyRef.current = requestId
     setBusyId(requestId)
-    window.api.sendChat({ requestId, messages: [...history, { role: 'user', content }] })
+    window.api.sendChat({ requestId, sessionId, messages: [...history, { role: 'user', content }] })
   }
 
   return (
@@ -115,6 +115,7 @@ export default function Chat({ session, onChange, onOpen, ready, onOpenSettings 
                 )}
                 {m.usage && (m.usage.inputTokens || m.usage.outputTokens) ? (
                   <div className="usage">
+                    {m.usage.estimated ? 'about ' : ''}
                     {m.usage.inputTokens ?? '?'} tokens in · {m.usage.outputTokens ?? '?'} out
                   </div>
                 ) : null}

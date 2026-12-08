@@ -169,3 +169,27 @@ progress { height: 10px; }
 .topbar-wiki { font-weight: 600; }
 .ingest-target { background: var(--bubble); border-radius: 6px; padding: 8px 10px; }
 .side-column > .grow { min-height: 0; }
+
+.notice-chip { font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); white-space: nowrap; max-width: 320px; overflow: hidden; text-overflow: ellipsis; }
+.notice-chip.local { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, transparent); }
+.notice-chip.internal { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+.notice-chip.external { color: #b26a00; border-color: color-mix(in srgb, #b26a00 45%, transparent); }
+:root.dark .notice-chip.external { color: #ffb74d; }
+.notice { padding: 6px 10px; border-radius: 6px; background: var(--hover); font-size: 12px; }
+.notice.local { border-left: 3px solid var(--ok); }
+.notice.internal { border-left: 3px solid var(--accent); }
+.notice.external { border-left: 3px solid #b26a00; }
+.row.wrap { flex-wrap: wrap; }
+.usage-table { border-collapse: collapse; width: 100%; margin: 8px 0; font-size: 13px; }
+.usage-table th, .usage-table td { border-bottom: 1px solid var(--border); padding: 4px 6px; text-align: left; vertical-align: top; }
+.bars { display: flex; align-items: flex-end; gap: 3px; height: 120px; margin-top: 10px; }
+.bar { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; height: 100%; min-width: 8px; }
+.bar > div { background: var(--accent); border-radius: 3px 3px 0 0; min-height: 2px; }
+.bar > span { font-size: 9px; color: var(--muted); text-align: center; }
+.provider-usage { display: grid; grid-template-columns: 180px 1fr; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--border); }
+.contact-list { max-height: 50vh; overflow: auto; display: flex; flex-direction: column; gap: 2px; }
+.contact-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.cert-list { display: flex; flex-direction: column; gap: 6px; max-height: 50vh; overflow: auto; margin-bottom: 10px; }
+.modal label.cert { display: flex; gap: 8px; align-items: flex-start; padding: 8px; border: 1px solid var(--border); border-radius: 6px; font-weight: normal; }
+.modal label.cert input, .modal label.inline input { width: auto; }
+.modal label.inline { display: flex; gap: 6px; align-items: center; font-weight: normal; }

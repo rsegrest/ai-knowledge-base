@@ -1,0 +1,14 @@
+{
+  "id": "asksage",
+  "label": "Ask Sage",
+  "kind": "asksage",
+  "baseUrl": "https://api.asksage.ai/server",
+  "needsKey": true,
+  "needsEmail": true,
+  "local": false,
+  "publicCloud": true,
+  "usageSource": "asksage-monthly",
+  "docsUrl": "https://docs.asksage.ai/docs/v2/api-documentation/api-endpoints",
+  "hint": "Ask Sage’s own API. Create an API key in the Ask Sage web app, then enter it with your account email. Answers arrive all at once rather than word by word.",
+  "excludeModels": "veo|imagen|dall-e|flux|nano-banana|image"
+}

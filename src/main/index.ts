@@ -1,19 +1,37 @@
-import { app, BrowserWindow, dialog, ipcMain, net, protocol, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, net, protocol, session, shell } from 'electron'
 import { existsSync, watch, type FSWatcher } from 'node:fs'
 import { readFile, writeFile, mkdir } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { dirname, extname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import type { AppSettings, ChatEventBody, ChatRequest, IngestRequest, ProviderConfig, TestResult } from '@shared/types'
+import type {
+  AppInfo, AppSettings, ChatEventBody, ChatRequest, Contact, IngestRequest, ProviderConfig, ProviderPreset, TestResult, UsageRange,
+  UsageRecord, UsageSummary
+} from '@shared/types'
 import { buildChatSystemPrompt } from '@shared/prompts'
-import { getApiKey, getSettings, saveSettings, setApiKey } from './settings'
-import { explainError, listModels, streamChat, type Connection } from './providers'
+import { PROVIDER_PRESETS, findPreset } from '@shared/presets'
+import { allowedPresets, providerAllowed } from '@shared/policy'
+import { CONTACT_SCHEMES, contactsFromCsv, contactsFromVcard } from '@shared/contacts'
+import { pickProfile, suggestModels } from '@shared/models'
+import { getApiKey, getProviderEmail, getSettings, saveSettings, setApiKey, setForcedSettings, setProviderEmail } from './settings'
+import { explainError, listModels, streamChat, type Connection, type Usage } from './providers'
+import { askSageCountTokens, clearAskSageTokens } from './providers/asksage'
 import { buildWikiContext, ensureKnowledgeBase, listTree, readSchema, safeResolve } from './wiki/store'
 import { ingest } from './wiki/ingest'
 import { setupUserData } from './userData'
+import { loadPolicy } from './policy'
+import { UsageLedger, estimateTokens, estimateTokensFromChars, monthRange } from './usage/ledger'
+import { StatsCache, providerStats } from './usage/stats'
+import { detectHardware } from './hardware'
+import { loadContacts, mergeContacts, saveContacts } from './contacts'
+import { describeCertificate, rankCertificates } from './certificates'
 
 const here = dirname(fileURLToPath(import.meta.url))
 setupUserData()
 const FILE_SCHEME = 'kb-file'
+const policy = loadPolicy()
+setForcedSettings(policy.policy.settings)
+const flavor = __FLAVOR_BUNDLE__.flavor
+app.setName(flavor.productName)
 
 protocol.registerSchemesAsPrivileged([
   { scheme: FILE_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }
@@ -22,6 +40,42 @@ protocol.registerSchemesAsPrivileged([
 let win: BrowserWindow | null = null
 let watcher: FSWatcher | null = null
 const running = new Map<string, AbortController>()
+let ledger: UsageLedger | null = null
+const statsCache = new StatsCache()
+
+/** Provider calls go through Chromium's network stack when policy asks for it (OS certificate store, system proxy, smartcards). */
+const providerFetch: typeof fetch = ((input: RequestInfo | URL, init?: RequestInit) =>
+  policy.policy.useSystemNetwork ? net.fetch(input instanceof URL ? input.toString() : (input as string), init) : fetch(input, init)) as typeof fetch
+
+function presetsForUser(): ProviderPreset[] {
+  return allowedPresets(PROVIDER_PRESETS, policy.policy)
+}
+
+function appInfo(): AppInfo {
+  return {
+    version: app.getVersion(),
+    flavor,
+    presets: presetsForUser(),
+    policy: policy.policy,
+    policyPath: policy.path,
+    contacts: __FLAVOR_BUNDLE__.contacts
+  }
+}
+
+function record(cfg: ProviderConfig, kind: UsageRecord['kind'], usage: Usage, sizes: { promptChars: number; replyChars: number; latencyMs: number | null }, ok: boolean, sessionId: string | null = null): { inputTokens: number; outputTokens: number; estimated: boolean } {
+  const reported = typeof usage.inputTokens === 'number' || typeof usage.outputTokens === 'number'
+  const inputTokens = usage.inputTokens ?? estimateTokensFromChars(sizes.promptChars)
+  const outputTokens = usage.outputTokens ?? estimateTokensFromChars(sizes.replyChars)
+  try {
+    ledger?.record({
+      ts: Date.now(), providerId: cfg.id, providerLabel: cfg.label, model: cfg.model ?? '', inputTokens, outputTokens,
+      source: reported ? 'reported' : 'estimated', kind, sessionId, latencyMs: sizes.latencyMs, ok
+    })
+  } catch {
+    /* The ledger must never break a chat. */
+  }
+  return { inputTokens, outputTokens, estimated: !reported }
+}
 
 function kbRoot(): string {
   const root = getSettings().knowledgeBasePath
@@ -33,7 +87,21 @@ function connectionFor(providerId?: string | null): { conn: Connection; cfg: Pro
   const s = getSettings()
   const cfg = s.providers.find((p) => p.id === (providerId ?? s.activeProviderId))
   if (!cfg) throw new Error('Set up an AI provider in Settings first.')
-  return { cfg, conn: { kind: cfg.kind, baseUrl: cfg.baseUrl, apiKey: getApiKey(cfg.id), model: cfg.model } }
+  if (!providerAllowed(cfg, PROVIDER_PRESETS, policy.policy))
+    throw new Error(`Your organization's settings don't allow sending to “${cfg.label}”. Choose another provider in Settings.`)
+  const preset = findPreset(cfg.presetId)
+  const baseUrl = policy.policy.lockServerAddress && preset ? preset.baseUrl : cfg.baseUrl
+  return {
+    cfg,
+    conn: {
+      kind: cfg.kind,
+      baseUrl,
+      apiKey: getApiKey(cfg.id),
+      email: getProviderEmail(cfg.id),
+      model: cfg.model,
+      excludeModels: preset?.excludeModels
+    }
+  }
 }
 
 function send(channel: string, payload: unknown): void {
@@ -58,6 +126,7 @@ function watchKnowledgeBase(): void {
 }
 
 function registerIpc(): void {
+  ipcMain.handle('app:info', () => appInfo())
   ipcMain.handle('settings:get', () => getSettings())
   ipcMain.handle('settings:save', (_e, patch: Partial<AppSettings>) => {
     const before = getSettings().knowledgeBasePath
@@ -80,38 +149,78 @@ function registerIpc(): void {
 
   ipcMain.handle('provider:setKey', (_e, providerId: string, key: string | null) => {
     setApiKey(providerId, key)
+    clearAskSageTokens()
     const s = getSettings()
     saveSettings({ providers: s.providers.map((p) => (p.id === providerId ? { ...p, hasKey: !!key } : p)) })
+    return getSettings()
+  })
+  ipcMain.handle('provider:setEmail', (_e, providerId: string, email: string | null) => {
+    setProviderEmail(providerId, email)
+    clearAskSageTokens()
+    const s = getSettings()
+    saveSettings({ providers: s.providers.map((p) => (p.id === providerId ? { ...p, hasEmail: !!email } : p)) })
     return getSettings()
   })
   ipcMain.handle('provider:listModels', async (_e, providerId: string) => {
     const { conn } = connectionFor(providerId)
     try {
-      return await listModels(conn)
+      return await listModels(conn, providerFetch)
     } catch (err) {
       throw new Error(explainError(err, conn.baseUrl))
     }
   })
   ipcMain.handle('provider:test', async (_e, providerId: string): Promise<TestResult> => {
-    const { conn } = connectionFor(providerId)
+    const { conn, cfg } = connectionFor(providerId)
     const started = Date.now()
+    const system = 'Reply with the single word: ready'
+    const question = 'Are you there?'
     try {
       let reply = ''
-      const usage = await streamChat(conn, {
-        system: 'Reply with the single word: ready',
-        messages: [{ role: 'user', content: 'Are you there?' }],
-        maxTokens: 20,
-        onDelta: (t) => (reply += t)
-      })
+      const usage = await streamChat(
+        conn,
+        { system, messages: [{ role: 'user', content: question }], maxTokens: 20, onDelta: (t) => (reply += t) },
+        providerFetch
+      )
+      const latencyMs = Date.now() - started
+      const counted = record(cfg, 'test', usage, { promptChars: system.length + question.length, replyChars: reply.length, latencyMs }, true)
       return {
         ok: true,
         message: `Connected. The model said “${reply.trim().slice(0, 60)}”.`,
-        latencyMs: Date.now() - started,
-        ...usage
+        latencyMs,
+        inputTokens: counted.inputTokens,
+        outputTokens: counted.outputTokens
       }
     } catch (err) {
       return { ok: false, message: explainError(err, conn.baseUrl) }
     }
+  })
+  /** Ask Sage's tokenizer, for an estimate before sending. Other providers get the local estimate. */
+  ipcMain.handle('provider:countTokens', async (_e, text: string): Promise<{ tokens: number; source: 'provider' | 'estimate' }> => {
+    try {
+      const { conn } = connectionFor()
+      if (conn.kind === 'asksage') {
+        const n = await askSageCountTokens(conn, text, providerFetch)
+        if (n !== null) return { tokens: n, source: 'provider' }
+      }
+    } catch {
+      /* fall through to the local estimate */
+    }
+    return { tokens: estimateTokens(text), source: 'estimate' }
+  })
+  /** Local runtimes that answer on their default ports, so setup can offer only the ones installed. */
+  ipcMain.handle('provider:detectLocal', async () => {
+    const local = presetsForUser().filter((p) => p.local)
+    const found = await Promise.all(
+      local.map(async (p) => {
+        try {
+          const res = await fetch(`${p.baseUrl.replace(/\/+$/, '')}/models`, { signal: AbortSignal.timeout(1500) })
+          return res.ok ? p.id : null
+        } catch {
+          return null
+        }
+      })
+    )
+    return found.filter((x): x is string => !!x)
   })
 
   ipcMain.handle('kb:choose', async () => {
@@ -147,8 +256,13 @@ function registerIpc(): void {
     const ctrl = new AbortController()
     running.set(req.requestId, ctrl)
     let baseUrl = ''
+    let cfgForLedger: ProviderConfig | null = null
+    let promptChars = 0
+    let replyChars = 0
+    const started = Date.now()
     try {
-      const { conn } = connectionFor()
+      const { conn, cfg } = connectionFor()
+      cfgForLedger = cfg
       baseUrl = conn.baseUrl
       const root = getSettings().knowledgeBasePath
       // Retrieval uses the latest question plus the one before it, so follow-ups keep their topic.
@@ -161,15 +275,25 @@ function registerIpc(): void {
         wikiContext: context,
         custom: getSettings().customSystemPrompt
       })
-      const usage = await streamChat(conn, {
-        system,
-        messages: req.messages,
-        signal: ctrl.signal,
-        onDelta: (text) => emit({ type: 'delta', text })
-      })
-      emit({ type: 'usage', ...usage })
+      promptChars = system.length + req.messages.reduce((n, m) => n + m.content.length, 0)
+      const usage = await streamChat(
+        conn,
+        {
+          system,
+          messages: req.messages,
+          signal: ctrl.signal,
+          onDelta: (text) => {
+            replyChars += text.length
+            emit({ type: 'delta', text })
+          }
+        },
+        providerFetch
+      )
+      const counted = record(cfg, 'chat', usage, { promptChars, replyChars, latencyMs: Date.now() - started }, true, req.sessionId ?? null)
+      emit({ type: 'usage', ...counted })
       emit({ type: 'done' })
     } catch (err) {
+      if (cfgForLedger && promptChars) record(cfgForLedger, 'chat', {}, { promptChars, replyChars, latencyMs: Date.now() - started }, false, req.sessionId ?? null)
       if (ctrl.signal.aborted) emit({ type: 'done' })
       else emit({ type: 'error', message: explainError(err, baseUrl) })
     } finally {
@@ -182,10 +306,19 @@ function registerIpc(): void {
     const ctrl = new AbortController()
     running.set('ingest', ctrl)
     try {
-      const { conn } = connectionFor()
+      const { conn, cfg } = connectionFor()
       // Guard against documents landing in a different wiki than the one the user confirmed.
       if (req.root !== kbRoot()) throw new Error('The open wiki changed before adding started, so nothing was added. Please try again.')
-      await ingest(req.root, req.paths, conn, req.note, (e) => send('ingest:event', e), ctrl.signal)
+      await ingest(
+        req.root,
+        req.paths,
+        conn,
+        req.note,
+        (e) => send('ingest:event', e),
+        ctrl.signal,
+        (usage, sizes) => record(cfg, 'ingest', usage, sizes, true),
+        providerFetch
+      )
     } catch (err) {
       send('ingest:event', { type: 'finished', pagesWritten: [], errors: [(err as Error).message] })
     } finally {
@@ -193,6 +326,155 @@ function registerIpc(): void {
     }
   })
   ipcMain.handle('ingest:stop', () => running.get('ingest')?.abort())
+
+  // ---------- Usage ----------
+  ipcMain.handle('usage:summary', async (_e, range?: UsageRange): Promise<UsageSummary> => {
+    const r = range ?? monthRange()
+    const base = ledger ? ledger.summarize(r) : { range: r, byModel: [], daily: [], totals: { inputTokens: 0, outputTokens: 0, requests: 0 } }
+    const provider: UsageSummary['provider'] = []
+    for (const cfg of getSettings().providers) {
+      const source = findPreset(cfg.presetId)?.usageSource
+      if (!source || !cfg.hasKey) continue
+      try {
+        const { conn } = connectionFor(cfg.id)
+        const stats = providerStats(source, conn, providerFetch)
+        if (!stats) continue
+        // Polled when the panel opens, at most every 15 minutes per provider.
+        provider.push({ providerId: cfg.id, providerLabel: cfg.label, stats: await statsCache.get(`${cfg.id}:${r.from}:${r.to}`, () => stats.getUsage(r)) })
+      } catch (err) {
+        provider.push({ providerId: cfg.id, providerLabel: cfg.label, stats: null, error: explainError(err, cfg.baseUrl) })
+      }
+    }
+    return { ...base, provider }
+  })
+  ipcMain.handle('usage:exportCsv', async (_e, range?: UsageRange) => {
+    const r = range ?? monthRange()
+    const month = new Date(r.from).toISOString().slice(0, 7)
+    const out = await dialog.showSaveDialog(win!, { title: 'Export usage', defaultPath: `usage-${month}.csv`, filters: [{ name: 'CSV', extensions: ['csv'] }] })
+    if (out.canceled || !out.filePath) return null
+    await writeFile(out.filePath, ledger?.toCsv(r) ?? '')
+    return out.filePath
+  })
+  /**
+   * Sends one fixed, one-line prompt to the active model and records what the provider reports,
+   * so users can see what a minimal request costs. At most once a day per model.
+   */
+  ipcMain.handle('usage:probe', async (): Promise<TestResult> => {
+    const { conn, cfg } = connectionFor()
+    const last = ledger?.lastProbe(cfg.id, cfg.model ?? '')
+    if (last && Date.now() - last < 24 * 3600_000)
+      return { ok: false, message: `This model was measured ${new Date(last).toLocaleString()}. Measuring runs at most once a day.` }
+    const system = 'Reply with exactly one word.'
+    const question = 'Reply with exactly one word: pong'
+    const started = Date.now()
+    try {
+      let reply = ''
+      const usage = await streamChat(conn, { system, messages: [{ role: 'user', content: question }], maxTokens: 20, onDelta: (t) => (reply += t) }, providerFetch)
+      const latencyMs = Date.now() - started
+      const c = record(cfg, 'probe', usage, { promptChars: system.length + question.length, replyChars: reply.length, latencyMs }, true)
+      const extra = usage.providerTokens !== undefined ? ` Ask Sage billed ${usage.providerTokens} Ask Sage tokens.` : ''
+      return {
+        ok: true,
+        message: `A one-line request used ${c.inputTokens} tokens in and ${c.outputTokens} out${c.estimated ? ' (estimated; the provider reported none)' : ''}.${extra}`,
+        latencyMs,
+        inputTokens: c.inputTokens,
+        outputTokens: c.outputTokens
+      }
+    } catch (err) {
+      return { ok: false, message: explainError(err, conn.baseUrl) }
+    }
+  })
+
+  // ---------- Local models ----------
+  ipcMain.handle('models:suggest', async () => {
+    const catalog = __FLAVOR_BUNDLE__.models
+    const hw = await detectHardware()
+    const picked = pickProfile(catalog, hw)
+    return suggestModels(catalog, { ...hw, ...picked }, policy.policy.excludeModelOrigins ?? [])
+  })
+
+  // ---------- Contacts ----------
+  ipcMain.handle('contacts:list', () => loadContacts())
+  ipcMain.handle('contacts:save', (_e, list: Contact[]) => saveContacts(list))
+  ipcMain.handle('contacts:import', async () => {
+    const r = await dialog.showOpenDialog(win!, {
+      title: 'Import contacts',
+      properties: ['openFile', 'multiSelections'],
+      filters: [{ name: 'Contacts', extensions: ['csv', 'vcf'] }]
+    })
+    if (r.canceled) return { list: loadContacts(), added: 0 }
+    let incoming: Contact[] = []
+    for (const p of r.filePaths) {
+      const text = await readFile(p, 'utf8')
+      const newId = (): string => crypto.randomUUID()
+      incoming = incoming.concat(extname(p).toLowerCase() === '.vcf' ? contactsFromVcard(text, newId) : contactsFromCsv(text, newId))
+    }
+    const merged = mergeContacts(loadContacts(), incoming)
+    return { list: saveContacts(merged.list), added: merged.added }
+  })
+  ipcMain.handle('contacts:open', async (_e, url: string) => {
+    let scheme = ''
+    try {
+      scheme = new URL(url).protocol
+    } catch {
+      throw new Error('That link is not valid.')
+    }
+    if (!CONTACT_SCHEMES.includes(scheme)) throw new Error(`Links starting with ${scheme} aren't allowed.`)
+    try {
+      await shell.openExternal(url)
+    } catch {
+      throw new Error(`No app on this computer handles ${scheme} links. Install or set up the app, or ask IT.`)
+    }
+  })
+
+  // ---------- Links from the build (e.g. a web chat when an API isn't available) ----------
+  ipcMain.handle('app:openLink', async (_e, url: string) => {
+    const allowed = [...flavor.links.map((l) => l.url), flavor.rulesOfBehaviorUrl, ...PROVIDER_PRESETS.map((p) => p.docsUrl)].filter(Boolean)
+    if (!allowed.includes(url) || !/^https:/.test(url)) throw new Error('That link is not allowed.')
+    await shell.openExternal(url)
+  })
+  ipcMain.handle('app:clearBrowsingData', async () => {
+    await session.defaultSession.clearStorageData({ storages: ['cookies'] })
+    await session.defaultSession.clearAuthCache()
+    clearAskSageTokens()
+    saveSettings({ certificateChoices: {} })
+  })
+
+  ipcMain.handle('cert:choose', (_e, requestId: string, fingerprint: string | null, remember: boolean) => {
+    const pending = certRequests.get(requestId)
+    if (!pending) return
+    certRequests.delete(requestId)
+    const cert = pending.list.find((c) => c.fingerprint === fingerprint)
+    if (cert && remember) saveSettings({ certificateChoices: { ...getSettings().certificateChoices, [pending.host]: cert.fingerprint } })
+    pending.callback(cert)
+  })
+}
+
+/**
+ * Sites (or a provider gateway) that ask for a client certificate. Electron would silently pick the
+ * first one, which on a PIV card is often the signing certificate rather than the authentication one.
+ * The user picks instead, and the choice is remembered per host. The PIN prompt comes from the OS.
+ */
+const certRequests = new Map<string, { host: string; list: Electron.Certificate[]; callback: (cert?: Electron.Certificate) => void }>()
+
+function handleClientCertificates(): void {
+  app.on('select-client-certificate', (event, _webContents, url, list, callback) => {
+    event.preventDefault()
+    let host = url
+    try {
+      host = new URL(url).host
+    } catch {
+      /* keep the raw url */
+    }
+    const saved = getSettings().certificateChoices[host]
+    const remembered = list.find((c) => c.fingerprint === saved)
+    if (remembered) return callback(remembered)
+    if (list.length === 0) return callback()
+    if (!win || win.isDestroyed()) return callback(list[0])
+    const requestId = crypto.randomUUID()
+    certRequests.set(requestId, { host, list, callback })
+    send('cert:request', { requestId, host, certificates: rankCertificates(list.map(describeCertificate)) })
+  })
 }
 
 function createWindow(): void {
@@ -201,14 +483,16 @@ function createWindow(): void {
     height: 900,
     minWidth: 900,
     minHeight: 600,
-    title: 'AI Knowledge Base',
+    title: flavor.productName,
     show: false,
     autoHideMenuBar: true,
     webPreferences: {
-      preload: join(here, '../preload/index.mjs'),
-      sandbox: false,
+      // The preload is built as CommonJS so the renderer can run sandboxed.
+      preload: join(here, '../preload/index.cjs'),
+      sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,
+      webviewTag: false,
       plugins: true
     }
   })
@@ -228,7 +512,19 @@ function createWindow(): void {
   else win.loadFile(join(here, '../renderer/index.html'))
 }
 
+// The app never opens remote pages inside its own window, and refuses permission prompts it doesn't need.
+app.on('web-contents-created', (_e, contents) => {
+  contents.on('will-attach-webview', (e) => e.preventDefault())
+  contents.session.setPermissionRequestHandler((_wc, permission, callback) => callback(permission === 'clipboard-sanitized-write'))
+})
+handleClientCertificates()
+
 app.whenReady().then(() => {
+  try {
+    ledger = new UsageLedger(join(app.getPath('userData'), 'usage.sqlite'))
+  } catch {
+    /* Usage numbers are a convenience; the app works without them. */
+  }
   // kb-file://local/<relative path> serves files from the knowledge base (images, PDFs) to the viewer.
   protocol.handle(FILE_SCHEME, (request) => {
     try {

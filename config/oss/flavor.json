@@ -1,0 +1,9 @@
+{
+  "_note": "Public defaults. A private overlay folder can override any of these fields; see scripts/flavor.ts.",
+  "id": "oss",
+  "productName": "AI Knowledge Base",
+  "about": "An open-source desktop app for building an AI-maintained knowledge base, based on Andrej Karpathy's LLM Wiki technique.",
+  "firstRunNotice": null,
+  "rulesOfBehaviorUrl": null,
+  "links": []
+}

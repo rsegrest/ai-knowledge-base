@@ -1,0 +1,10 @@
+{
+  "id": "lmstudio",
+  "label": "LM Studio (on this computer)",
+  "kind": "openai-compatible",
+  "baseUrl": "http://localhost:1234/v1",
+  "needsKey": false,
+  "local": true,
+  "docsUrl": "https://lmstudio.ai",
+  "hint": "Private and free. Start the local server in LM Studio’s Developer tab."
+}

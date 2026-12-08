@@ -10,7 +10,11 @@ Runs on macOS, Windows and Linux (including WSL2). Works with online AI services
 - **Ask questions.** The chat looks in your wiki first, cites the pages and original files it used, and clearly says when your knowledge base doesn't cover something.
 - **Browse and edit.** A file browser, tabbed document viewer (Markdown, images, PDF) and a Markdown editor, in panes you can resize or hide.
 - **Keep several wikis.** Switch between them from the top of the sidebar. Each wiki has its own chat history, and the app always shows which wiki new documents will go into.
-- **Pick any AI provider.** Presets for Anthropic, OpenAI, Google Gemini, xAI Grok, OpenRouter, Ollama Cloud, plus Ollama, LM Studio and llama.cpp on your own computer, or any OpenAI-compatible server. Fetches the model list for you. API keys are encrypted with your operating system's keychain.
+- **Pick any AI provider.** Presets for Anthropic, OpenAI, Google Gemini, xAI Grok, OpenRouter, Ollama Cloud and Ask Sage, plus Ollama, LM Studio and llama.cpp on your own computer, or any OpenAI-compatible server. Fetches the model list for you, and only offers the local programs that are running. API keys are encrypted with your operating system's keychain.
+- **See what you use.** A Usage panel counts tokens by provider and model each month (counts only, never your text), with a daily chart and CSV export. The chat header shows where your questions are sent.
+- **Models for your computer.** Suggests local models that fit your RAM and graphics card, with their licenses.
+- **Contacts.** Keep contacts on your computer and open a Teams chat or call, Jabber, email or Slack with one click. Import from CSV or vCard.
+- **Organization builds.** Organizations can ship their own presets, branding and locked settings without changing this code; see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#build-flavors-and-private-overlays).
 
 ## Your knowledge base on disk
 

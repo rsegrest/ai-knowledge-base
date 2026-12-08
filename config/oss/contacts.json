@@ -1,0 +1,20 @@
+{
+  "_note": "Channels shown on contact cards. teamsHost is teams.microsoft.com for commercial and GCC tenants; GCC High uses gov.teams.microsoft.us.",
+  "channels": [
+    "teams-chat",
+    "teams-call",
+    "teams-video",
+    "jabber-call",
+    "jabber-im",
+    "email",
+    "slack",
+    "phone",
+    "telegram",
+    "discord"
+  ],
+  "teamsHost": "teams.microsoft.com",
+  "teamsTenantId": null,
+  "slackTeamId": null,
+  "jabberCallScheme": "ciscotel",
+  "jabberImScheme": "im"
+}

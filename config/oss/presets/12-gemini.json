@@ -1,0 +1,11 @@
+{
+  "id": "gemini",
+  "label": "Google Gemini",
+  "kind": "openai-compatible",
+  "baseUrl": "https://generativelanguage.googleapis.com/v1beta/openai",
+  "needsKey": true,
+  "local": false,
+  "publicCloud": true,
+  "docsUrl": "https://aistudio.google.com/apikey",
+  "hint": "Gemini models through Google’s OpenAI-compatible endpoint."
+}

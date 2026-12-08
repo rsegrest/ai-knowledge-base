@@ -1,7 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Group, Panel, Separator, usePanelRef } from 'react-resizable-panels'
-import type { AppSettings, FileNode } from '@shared/types'
+import type { AppInfo, AppSettings, DataNotice, FileNode, ProviderConfig } from '@shared/types'
+import { findPreset } from '@shared/presets'
 import Chat from './components/Chat'
+import CertificatePicker from './components/CertificatePicker'
+import ContactsPanel from './components/ContactsPanel'
+import FirstRunNotice, { noticeId } from './components/FirstRunNotice'
+import LocalModels from './components/LocalModels'
+import UsagePanel from './components/UsagePanel'
 import DocumentPane from './components/DocumentPane'
 import FileTree from './components/FileTree'
 import IngestPanel from './components/IngestPanel'
@@ -20,9 +26,33 @@ function useDarkMode(theme: AppSettings['theme'] | undefined): boolean {
   return theme === 'dark' || (theme !== 'light' && systemDark)
 }
 
+/** Where this provider sends prompts, for the chat header. Presets can say it outright; otherwise it is inferred. */
+function dataNotice(p: ProviderConfig | undefined): DataNotice | null {
+  if (!p) return null
+  const preset = findPreset(p.presetId)
+  let notice: DataNotice
+  if (preset?.dataNotice) notice = { ...preset.dataNotice }
+  else if (preset?.local || /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])[:/]/.test(p.baseUrl))
+    notice = { level: 'local', text: 'Stays on this computer' }
+  else {
+    let host = p.baseUrl
+    try {
+      host = new URL(p.baseUrl).host
+    } catch {
+      /* show the raw address */
+    }
+    notice = { level: 'external', text: `Sent to ${host}` }
+  }
+  if (p.modelCuiCapable === true) notice.text += ' · model reported CUI-capable'
+  else if (p.modelCuiCapable === false) notice.text += ' · model not reported CUI-capable'
+  return notice
+}
+
 export default function App(): React.JSX.Element {
   const [settings, setSettings] = useState<AppSettings | null>(null)
+  const [info, setInfo] = useState<AppInfo | null>(null)
   const [showSettings, setShowSettings] = useState(false)
+  const [panel, setPanel] = useState<'usage' | 'contacts' | 'models' | null>(null)
   const [tree, setTree] = useState<FileNode[]>([])
   // Chats belong to the wiki they were asked in; `wiki` records which one this list is for.
   const [chats, setChats] = useState<{ wiki: string | null; list: Session[] }>({ wiki: null, list: [newSession()] })
@@ -40,6 +70,10 @@ export default function App(): React.JSX.Element {
 
   useEffect(() => {
     window.api.getSettings().then(setSettings)
+    window.api.appInfo().then((i) => {
+      setInfo(i)
+      document.title = i.flavor.productName
+    })
   }, [])
 
   const refreshTree = useCallback(() => {
@@ -130,12 +164,18 @@ export default function App(): React.JSX.Element {
     if (paths.length) setIngestPaths(paths)
   }
 
-  if (!settings) return <div className="pad muted">Loading…</div>
+  if (!settings || !info) return <div className="pad muted">Loading…</div>
+
+  const productName = info.flavor.productName
+  const notice = info.flavor.firstRunNotice
+  if (notice && settings.noticeAcknowledged !== noticeId(notice))
+    return <FirstRunNotice info={info} onAccept={async () => setSettings(await window.api.saveSettings({ noticeAcknowledged: noticeId(notice) }))} />
+  const where = dataNotice(activeProvider)
 
   if (!settings.knowledgeBasePath)
     return (
       <div className="welcome">
-        <h1>Welcome to AI Knowledge Base</h1>
+        <h1>Welcome to {productName}</h1>
         <p>
           Collect your documents in one place. An AI assistant reads them, writes an organised wiki for you, and answers questions with links
           back to the originals.
@@ -187,13 +227,20 @@ export default function App(): React.JSX.Element {
         <button className="icon" title="Show or hide the sidebar" onClick={() => (leftPanel.current?.isCollapsed() ? leftPanel.current.expand() : leftPanel.current?.collapse())}>
           ☰
         </button>
-        <span className="app-title">AI Knowledge Base</span>
+        <span className="app-title">{productName}</span>
         <span className="muted">/</span>
         <span className="topbar-wiki" title={settings.knowledgeBasePath}>
           {wikiName(settings.knowledgeBasePath)}
         </span>
         <span className="grow" />
         <span className="muted small">{activeProvider ? `${activeProvider.label} · ${activeProvider.model ?? 'no model'}` : 'No AI provider'}</span>
+        {where && (
+          <span className={`notice-chip ${where.level}`} title="Where your questions and the wiki pages used to answer them are sent">
+            {where.text}
+          </span>
+        )}
+        <button onClick={() => setPanel('usage')}>Usage</button>
+        {info.contacts.channels.length > 0 && <button onClick={() => setPanel('contacts')}>Contacts</button>}
         <button onClick={() => setShowSettings(true)}>Settings</button>
         <button className="icon" title="Show or hide documents" onClick={() => (docPanel.current?.isCollapsed() ? docPanel.current.expand() : docPanel.current?.collapse())}>
           ▤
@@ -255,7 +302,22 @@ export default function App(): React.JSX.Element {
       </Group>
 
       {dragging && <div className="drop-hint">Drop to add to the “{wikiName(settings.knowledgeBasePath)}” wiki</div>}
-      {showSettings && <Settings settings={settings} onChange={setSettings} onClose={() => setShowSettings(false)} />}
+      {showSettings && (
+        <Settings
+          info={info}
+          settings={settings}
+          onChange={setSettings}
+          onClose={() => setShowSettings(false)}
+          onShowLocalModels={() => {
+            setShowSettings(false)
+            setPanel('models')
+          }}
+        />
+      )}
+      {panel === 'usage' && <UsagePanel onClose={() => setPanel(null)} />}
+      {panel === 'contacts' && <ContactsPanel config={info.contacts} settings={settings} onClose={() => setPanel(null)} />}
+      {panel === 'models' && <LocalModels onClose={() => setPanel(null)} />}
+      <CertificatePicker />
       {ingestPaths && (
         <IngestPanel
           root={settings.knowledgeBasePath}

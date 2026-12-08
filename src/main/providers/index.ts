@@ -1,11 +1,16 @@
 import type { ChatMessage, ModelInfo, ProviderKind } from '@shared/types'
 import { readSse } from './sse'
+import { askSageChat, askSageListModels } from './asksage'
 
 export interface Connection {
   kind: ProviderKind
   baseUrl: string
   apiKey: string | null
   model?: string | null
+  /** Account email, for providers that exchange email + key for a session token (Ask Sage). */
+  email?: string | null
+  /** Regular expression of model ids to leave out of the model list. */
+  excludeModels?: string
 }
 
 export interface StreamOptions {
@@ -19,6 +24,8 @@ export interface StreamOptions {
 export interface Usage {
   inputTokens?: number
   outputTokens?: number
+  /** The provider's own billing unit, when it differs from model tokens (Ask Sage tokens). */
+  providerTokens?: number
 }
 
 const ANTHROPIC_VERSION = '2023-06-01'
@@ -69,11 +76,16 @@ export function explainError(err: unknown, baseUrl: string): string {
   const code = e?.cause?.code
   if (code === 'ECONNREFUSED')
     return `Couldn't reach ${baseUrl}. If this is a program on your computer (Ollama, LM Studio, llama.cpp), make sure it is running.`
-  if (code === 'ENOTFOUND') return `Couldn't find ${baseUrl}. Check the address and your internet connection.`
+  const msg = e?.message ?? ''
+  if (code === 'ENOTFOUND' || /ERR_NAME_NOT_RESOLVED|ERR_INTERNET_DISCONNECTED/.test(msg))
+    return `Couldn't find ${baseUrl}. Check the address and your internet connection (or VPN, for an internal server).`
+  if (/ERR_CONNECTION_REFUSED/.test(msg))
+    return `Couldn't reach ${baseUrl}. If this is a program on your computer (Ollama, LM Studio, llama.cpp), make sure it is running.`
   return e?.message ?? String(err)
 }
 
 export async function listModels(c: Connection, fetchImpl: typeof fetch = fetch): Promise<ModelInfo[]> {
+  if (c.kind === 'asksage') return askSageListModels(c, fetchImpl, c.excludeModels)
   const url = `${trimSlash(c.baseUrl)}/models${c.kind === 'anthropic' ? '?limit=1000' : ''}`
   const res = await fetchImpl(url, { headers: headers(c) })
   if (!res.ok) throw await failure(res)
@@ -82,6 +94,7 @@ export async function listModels(c: Connection, fetchImpl: typeof fetch = fetch)
     models?: Array<{ id?: string; name?: string }>
   }
   const rows = body.data ?? body.models ?? []
+  const skip = c.excludeModels ? new RegExp(c.excludeModels, 'i') : null
   return rows
     .map((m) => {
       const r = m as { id?: string; name?: string; display_name?: string; context_length?: number }
@@ -91,7 +104,7 @@ export async function listModels(c: Connection, fetchImpl: typeof fetch = fetch)
         contextWindow: r.context_length
       }
     })
-    .filter((m) => m.id)
+    .filter((m) => m.id && !skip?.test(m.id))
     .sort((a, b) => a.id.localeCompare(b.id))
 }
 
@@ -104,6 +117,9 @@ export async function streamChat(
   const base = trimSlash(c.baseUrl)
   const maxTokens = opts.maxTokens ?? 4096
   const usage: Usage = {}
+
+  // Ask Sage answers in one piece, delivered as a single delta.
+  if (c.kind === 'asksage') return askSageChat(c, opts, fetchImpl)
 
   if (c.kind === 'anthropic') {
     const res = await fetchImpl(`${base}/messages`, {

@@ -1,0 +1,11 @@
+{
+  "id": "ollama-cloud",
+  "label": "Ollama Cloud",
+  "kind": "openai-compatible",
+  "baseUrl": "https://ollama.com/v1",
+  "needsKey": true,
+  "local": false,
+  "publicCloud": true,
+  "docsUrl": "https://ollama.com/settings/keys",
+  "hint": "Larger open models hosted by Ollama."
+}

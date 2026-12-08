@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs'
 import { basename, extname, join, relative } from 'node:path'
 import type { IngestEvent } from '@shared/types'
 import { INGEST_SYSTEM_PROMPT } from '@shared/prompts'
-import { complete, type Connection } from '../providers'
+import { complete, type Connection, type Usage } from '../providers'
 import { extractText, isSupported } from './extract'
 import {
   INDEX_FILE, LOG_FILE, RAW_DIR, WIKI_DIR, appendLog, ensureKnowledgeBase, listPages, readSchema,
@@ -79,7 +79,10 @@ export async function ingest(
   conn: Connection,
   note: string | undefined,
   emit: (e: IngestEvent) => void,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  /** Called after every model request, for the usage ledger. Gets the prompt and reply sizes for estimates. */
+  onUsage?: (u: Usage, sizes: { promptChars: number; replyChars: number; latencyMs: number }) => void,
+  fetchImpl: typeof fetch = fetch
 ): Promise<void> {
   ensureKnowledgeBase(root)
   const items = await plan(root, paths)
@@ -132,12 +135,14 @@ export async function ingest(
         ]
           .filter(Boolean)
           .join('\n\n')
-        const { text: out } = await complete(conn, {
+        const started = Date.now()
+        const { text: out, usage } = await complete(conn, {
           system: INGEST_SYSTEM_PROMPT,
           messages: [{ role: 'user', content: prompt }],
           maxTokens: 16_000,
           signal
-        })
+        }, fetchImpl)
+        onUsage?.(usage, { promptChars: INGEST_SYSTEM_PROMPT.length + prompt.length, replyChars: out.length, latencyMs: Date.now() - started })
         const parsed = parsePages(out)
         if (!parsed.pages.length) throw new Error('The model replied without any wiki pages. Try a more capable model.')
         for (const p of parsed.pages) {

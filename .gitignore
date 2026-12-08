@@ -6,4 +6,8 @@ dist/
 # Private builds and handoff docs never go in the public repo
 handoff/
 *.private.md
+*-overlay/
+*.nasa.*
+docs/nasa/
+managed-settings.local.json
 *.tsbuildinfo

@@ -15,7 +15,17 @@ const DEFAULTS: AppSettings = {
   providers: [],
   activeProviderId: null,
   customSystemPrompt: '',
-  theme: 'system'
+  theme: 'system',
+  noticeAcknowledged: null,
+  mailHandler: 'mailto',
+  certificateChoices: {}
+}
+
+/** Values an administrator locked through managed-settings.json. They win over anything saved. */
+let forced: Partial<AppSettings> = {}
+
+export function setForcedSettings(values: Partial<AppSettings> | undefined): void {
+  forced = { ...(values ?? {}) }
 }
 
 function dir(): string {
@@ -28,7 +38,7 @@ const keysFile = (): string => join(dir(), 'keys.json')
 
 let cache: AppSettings | null = null
 
-export function getSettings(): AppSettings {
+function saved(): AppSettings {
   if (cache) return cache
   try {
     cache = { ...DEFAULTS, ...JSON.parse(readFileSync(settingsFile(), 'utf8')) }
@@ -38,10 +48,15 @@ export function getSettings(): AppSettings {
   return cache!
 }
 
+export function getSettings(): AppSettings {
+  return { ...saved(), ...forced }
+}
+
 export function saveSettings(patch: Partial<AppSettings>): AppSettings {
-  cache = { ...getSettings(), ...patch }
+  const allowed = Object.fromEntries(Object.entries(patch).filter(([k]) => !(k in forced)))
+  cache = { ...saved(), ...allowed }
   writeFileSync(settingsFile(), JSON.stringify(cache, null, 2))
-  return cache
+  return getSettings()
 }
 
 type KeyStore = Record<string, { enc: boolean; value: string }>
@@ -54,22 +69,39 @@ function readKeys(): KeyStore {
   }
 }
 
-export function setApiKey(providerId: string, key: string | null): void {
+function setSecret(id: string, value: string | null): void {
   const keys = readKeys()
-  if (!key) delete keys[providerId]
+  if (!value) delete keys[id]
   else if (safeStorage.isEncryptionAvailable())
-    keys[providerId] = { enc: true, value: safeStorage.encryptString(key).toString('base64') }
+    keys[id] = { enc: true, value: safeStorage.encryptString(value).toString('base64') }
   // Some Linux desktops have no keyring. Fall back to plain storage in the user's own profile folder.
-  else keys[providerId] = { enc: false, value: key }
+  else keys[id] = { enc: false, value }
   writeFileSync(keysFile(), JSON.stringify(keys), { mode: 0o600 })
 }
 
-export function getApiKey(providerId: string): string | null {
-  const entry = readKeys()[providerId]
+function getSecret(id: string): string | null {
+  const entry = readKeys()[id]
   if (!entry) return null
   try {
     return entry.enc ? safeStorage.decryptString(Buffer.from(entry.value, 'base64')) : entry.value
   } catch {
     return null
   }
+}
+
+export function setApiKey(providerId: string, key: string | null): void {
+  setSecret(providerId, key)
+}
+
+export function getApiKey(providerId: string): string | null {
+  return getSecret(providerId)
+}
+
+/** Account emails are kept with the keys (encrypted) rather than in settings.json. */
+export function setProviderEmail(providerId: string, email: string | null): void {
+  setSecret(`${providerId}#email`, email)
+}
+
+export function getProviderEmail(providerId: string): string | null {
+  return getSecret(`${providerId}#email`)
 }

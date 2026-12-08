@@ -1,0 +1,10 @@
+{
+  "id": "ollama",
+  "label": "Ollama (on this computer)",
+  "kind": "openai-compatible",
+  "baseUrl": "http://localhost:11434/v1",
+  "needsKey": false,
+  "local": true,
+  "docsUrl": "https://ollama.com/download",
+  "hint": "Private and free. Install Ollama, then pull a model."
+}

@@ -3,7 +3,7 @@ import type { ChatMessage, SourceRef } from '@shared/types'
 export interface UiMessage extends ChatMessage {
   sources?: SourceRef[]
   error?: string
-  usage?: { inputTokens?: number; outputTokens?: number }
+  usage?: { inputTokens?: number; outputTokens?: number; estimated?: boolean }
 }
 
 export interface Session {

@@ -1,0 +1,470 @@
+{
+  "_note": "Starting point for local model suggestions. Sizes assume 4-bit quantization (Q4_K_M or similar) with an 8K–16K context. Release names move fast: re-check tags in the Ollama library and Hugging Face before each release. Countries are ISO 3166 alpha-2; a fine-tune counts against a country if either developer_country or base_model_country matches.",
+  "exclude_origin": [],
+  "approved": [],
+  "profiles": [
+    {
+      "id": "cpu",
+      "label": "CPU only or integrated graphics",
+      "memory": "8–16 GB system RAM",
+      "minGb": 0
+    },
+    {
+      "id": "entry",
+      "label": "Entry GPU",
+      "memory": "8 GB VRAM",
+      "minGb": 8
+    },
+    {
+      "id": "mid",
+      "label": "Mid-range GPU",
+      "memory": "12–16 GB VRAM",
+      "minGb": 12
+    },
+    {
+      "id": "high",
+      "label": "High-end GPU",
+      "memory": "24 GB VRAM",
+      "minGb": 24
+    },
+    {
+      "id": "workstation",
+      "label": "Workstation GPU",
+      "memory": "48–80 GB VRAM",
+      "minGb": 48
+    }
+  ],
+  "models": [
+    {
+      "name": "Granite 4 3B",
+      "developer": "IBM",
+      "developer_country": "US",
+      "base_model_country": "US",
+      "license": "Apache-2.0",
+      "sizeGb": 2.1,
+      "use": "chat",
+      "profiles": [
+        "cpu"
+      ],
+      "ollama": "granite4:3b"
+    },
+    {
+      "name": "Llama 3.2 3B",
+      "developer": "Meta",
+      "developer_country": "US",
+      "base_model_country": "US",
+      "license": "Llama 3.2 Community License",
+      "sizeGb": 2.0,
+      "use": "chat",
+      "profiles": [
+        "cpu"
+      ],
+      "ollama": "llama3.2:3b"
+    },
+    {
+      "name": "Phi-4-mini 3.8B",
+      "developer": "Microsoft",
+      "developer_country": "US",
+      "base_model_country": "US",
+      "license": "MIT",
+      "sizeGb": 2.5,
+      "use": "chat",
+      "profiles": [
+        "cpu"
+      ],
+      "ollama": "phi4-mini:3.8b"
+    },
+    {
+      "name": "Gemma 4 E2B",
+      "developer": "Google",
+      "developer_country": "US",
+      "base_model_country": "US",
+      "license": "Apache-2.0",
+      "sizeGb": 4.6,
+      "use": "chat",
+      "profiles": [
+        "cpu"
+      ],
+      "ollama": "gemma4:e2b"
+    },
+    {
+      "name": "Gemma 4 E4B",
+      "developer": "Google",
+      "developer_country": "US",
+      "base_model_country": "US",
+      "license": "Apache-2.0",
+      "sizeGb": 6.6,
+      "use": "chat",
+      "profiles": [
+        "cpu",
+        "entry"
+      ],
+      "ollama": "gemma4:e4b"
+    },
+    {
+      "name": "Granite 4 7B (A1B)",
+      "developer": "IBM",
+      "developer_country": "US",
+      "base_model_country": "US",
+      "license": "Apache-2.0",
+      "sizeGb": 4.2,
+      "use": "chat",
+      "profiles": [
+        "entry"
+      ],
+      "ollama": "granite4:7b-a1b-h",
+      "notes": "Ollama’s nearest tag to an 8B Granite 4; re-check when cutting a release."
+    },
+    {
+      "name": "Ministral 3 8B",
+      "developer": "Mistral AI",
+      "developer_country": "FR",
+      "base_model_country": "FR",
+      "license": "Apache-2.0",
+      "sizeGb": 6.0,
+      "use": "chat",
+      "profiles": [
+        "entry"
+      ],
+      "ollama": "ministral-3:8b"
+    },
+    {
+      "name": "Llama 3.1 8B",
+      "developer": "Meta",
+      "developer_country": "US",
+      "base_model_country": "US",
+      "license": "Llama 3.1 Community License",
+      "sizeGb": 4.9,
+      "use": "chat",
+      "profiles": [
+        "entry"
+      ],
+      "ollama": "llama3.1:8b"
+    },
+    {
+      "name": "Gemma 4 12B",
+      "developer": "Google",
+      "developer_country": "US",
+      "base_model_country": "US",
+      "license": "Apache-2.0",
+      "sizeGb": 7.7,
+      "use": "chat",
+      "profiles": [
+        "mid"
+      ],
+      "ollama": "gemma4:12b"
+    },
+    {
+      "name": "Phi-4 14B",
+      "developer": "Microsoft",
+      "developer_country": "US",
+      "base_model_country": "US",
+      "license": "MIT",
+      "sizeGb": 9.1,
+      "use": "chat",
+      "profiles": [
+        "mid"
+      ],
+      "ollama": "phi4:14b"
+    },
+    {
+      "name": "Ministral 3 14B",
+      "developer": "Mistral AI",
+      "developer_country": "FR",
+      "base_model_country": "FR",
+      "license": "Apache-2.0",
+      "sizeGb": 9.1,
+      "use": "chat",
+      "profiles": [
+        "mid"
+      ],
+      "ollama": "ministral-3:14b"
+    },
+    {
+      "name": "gpt-oss-20b",
+      "developer": "OpenAI",
+      "developer_country": "US",
+      "base_model_country": "US",
+      "license": "Apache-2.0",
+      "sizeGb": 14,
+      "use": "chat",
+      "profiles": [
+        "mid",
+        "high"
+      ],
+      "ollama": "gpt-oss:20b",
+      "notes": "Needs about 16 GB; at 24 GB it runs with a long context."
+    },
+    {
+      "name": "Gemma 4 31B",
+      "developer": "Google",
+      "developer_country": "US",
+      "base_model_country": "US",
+      "license": "Apache-2.0",
+      "sizeGb": 19,
+      "use": "chat",
+      "profiles": [
+        "high"
+      ],
+      "ollama": "gemma4:31b"
+    },
+    {
+      "name": "Gemma 4 26B-A4B",
+      "developer": "Google",
+      "developer_country": "US",
+      "base_model_country": "US",
+      "license": "Apache-2.0",
+      "sizeGb": 16,
+      "use": "chat",
+      "profiles": [
+        "high"
+      ],
+      "ollama": "gemma4:26b-a4b"
+    },
+    {
+      "name": "OLMo 3.1 32B",
+      "developer": "Ai2",
+      "developer_country": "US",
+      "base_model_country": "US",
+      "license": "Apache-2.0",
+      "sizeGb": 19,
+      "use": "chat",
+      "profiles": [
+        "high"
+      ],
+      "ollama": "olmo-3.1:32b-instruct"
+    },
+    {
+      "name": "Granite 4 32B (A9B)",
+      "developer": "IBM",
+      "developer_country": "US",
+      "base_model_country": "US",
+      "license": "Apache-2.0",
+      "sizeGb": 19,
+      "use": "chat",
+      "profiles": [
+        "high"
+      ],
+      "ollama": "granite4:32b-a9b-h"
+    },
+    {
+      "name": "gpt-oss-120b",
+      "developer": "OpenAI",
+      "developer_country": "US",
+      "base_model_country": "US",
+      "license": "Apache-2.0",
+      "sizeGb": 65,
+      "use": "chat",
+      "profiles": [
+        "workstation"
+      ],
+      "ollama": "gpt-oss:120b"
+    },
+    {
+      "name": "Llama 3.3 70B",
+      "developer": "Meta",
+      "developer_country": "US",
+      "base_model_country": "US",
+      "license": "Llama 3.3 Community License",
+      "sizeGb": 43,
+      "use": "chat",
+      "profiles": [
+        "workstation"
+      ],
+      "ollama": "llama3.3:70b"
+    },
+    {
+      "name": "Nemotron 3 Super 120B",
+      "developer": "NVIDIA",
+      "developer_country": "US",
+      "base_model_country": "US",
+      "license": "NVIDIA Open Model License",
+      "sizeGb": 87,
+      "use": "chat",
+      "profiles": [
+        "workstation"
+      ],
+      "ollama": "nemotron-3-super:120b",
+      "notes": "Needs about 87 GB at 4-bit; best on 80 GB cards with offload or larger."
+    },
+    {
+      "name": "Qwen3 8B",
+      "developer": "Alibaba (Qwen)",
+      "developer_country": "CN",
+      "base_model_country": "CN",
+      "license": "Apache-2.0",
+      "sizeGb": 5.2,
+      "use": "chat",
+      "profiles": [
+        "entry"
+      ],
+      "ollama": "qwen3:8b"
+    },
+    {
+      "name": "Qwen3 14B",
+      "developer": "Alibaba (Qwen)",
+      "developer_country": "CN",
+      "base_model_country": "CN",
+      "license": "Apache-2.0",
+      "sizeGb": 9.3,
+      "use": "chat",
+      "profiles": [
+        "mid"
+      ],
+      "ollama": "qwen3:14b"
+    },
+    {
+      "name": "Qwen3 30B-A3B",
+      "developer": "Alibaba (Qwen)",
+      "developer_country": "CN",
+      "base_model_country": "CN",
+      "license": "Apache-2.0",
+      "sizeGb": 19,
+      "use": "chat",
+      "profiles": [
+        "high"
+      ],
+      "ollama": "qwen3:30b-a3b"
+    },
+    {
+      "name": "DeepSeek-R1 Distill Llama 8B",
+      "developer": "DeepSeek",
+      "developer_country": "CN",
+      "base_model_country": "US",
+      "license": "MIT (Llama 3.1 base license applies)",
+      "sizeGb": 5.2,
+      "use": "chat",
+      "profiles": [
+        "entry"
+      ],
+      "ollama": "deepseek-r1:8b",
+      "notes": "Fine-tuned by DeepSeek on a Meta Llama base."
+    },
+    {
+      "name": "DeepSeek-R1 32B",
+      "developer": "DeepSeek",
+      "developer_country": "CN",
+      "base_model_country": "CN",
+      "license": "MIT",
+      "sizeGb": 20,
+      "use": "chat",
+      "profiles": [
+        "high"
+      ],
+      "ollama": "deepseek-r1:32b"
+    },
+    {
+      "name": "nomic-embed-text",
+      "developer": "Nomic AI",
+      "developer_country": "US",
+      "base_model_country": "US",
+      "license": "Apache-2.0",
+      "sizeGb": 0.27,
+      "use": "embedding",
+      "profiles": [
+        "cpu",
+        "entry",
+        "mid",
+        "high",
+        "workstation"
+      ],
+      "ollama": "nomic-embed-text:v1.5"
+    },
+    {
+      "name": "EmbeddingGemma",
+      "developer": "Google",
+      "developer_country": "US",
+      "base_model_country": "US",
+      "license": "Gemma Terms of Use",
+      "sizeGb": 0.62,
+      "use": "embedding",
+      "profiles": [
+        "cpu",
+        "entry",
+        "mid",
+        "high",
+        "workstation"
+      ],
+      "ollama": "embeddinggemma:300m"
+    },
+    {
+      "name": "Granite Embedding 278M",
+      "developer": "IBM",
+      "developer_country": "US",
+      "base_model_country": "US",
+      "license": "Apache-2.0",
+      "sizeGb": 0.56,
+      "use": "embedding",
+      "profiles": [
+        "cpu",
+        "entry",
+        "mid",
+        "high",
+        "workstation"
+      ],
+      "ollama": "granite-embedding:278m"
+    },
+    {
+      "name": "Whisper small / medium",
+      "developer": "OpenAI",
+      "developer_country": "US",
+      "base_model_country": "US",
+      "license": "MIT",
+      "sizeGb": 0.5,
+      "use": "speech-to-text",
+      "profiles": [
+        "cpu"
+      ],
+      "notes": "Run with whisper.cpp or faster-whisper."
+    },
+    {
+      "name": "Whisper large-v3-turbo",
+      "developer": "OpenAI",
+      "developer_country": "US",
+      "base_model_country": "US",
+      "license": "MIT",
+      "sizeGb": 1.6,
+      "use": "speech-to-text",
+      "profiles": [
+        "entry",
+        "mid",
+        "high",
+        "workstation"
+      ],
+      "notes": "Run with whisper.cpp or faster-whisper."
+    },
+    {
+      "name": "NVIDIA Parakeet",
+      "developer": "NVIDIA",
+      "developer_country": "US",
+      "base_model_country": "US",
+      "license": "CC-BY-4.0",
+      "sizeGb": 1.2,
+      "use": "speech-to-text",
+      "profiles": [
+        "entry",
+        "mid",
+        "high",
+        "workstation"
+      ],
+      "notes": "NVIDIA GPUs; runs with NeMo."
+    },
+    {
+      "name": "Piper",
+      "developer": "Open Home Foundation",
+      "developer_country": "US",
+      "base_model_country": "US",
+      "license": "MIT (voices vary)",
+      "sizeGb": 0.06,
+      "use": "text-to-speech",
+      "profiles": [
+        "cpu",
+        "entry",
+        "mid",
+        "high",
+        "workstation"
+      ],
+      "notes": "Fast local voices; check each voice’s license."
+    }
+  ]
+}
