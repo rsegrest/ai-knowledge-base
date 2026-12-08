@@ -1,0 +1,50 @@
+{
+  "name": "ai-knowledge-base",
+  "productName": "AI Knowledge Base",
+  "version": "0.1.0",
+  "description": "A friendly desktop app for building an LLM-maintained knowledge base (Karpathy's LLM-Wiki technique).",
+  "license": "MIT",
+  "author": "Rick Segrest",
+  "desktopName": "ai-knowledge-base.desktop",
+  "homepage": "https://github.com/rsegrest/ai-knowledge-base",
+  "main": "./out/main/index.js",
+  "type": "module",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "npm run typecheck && electron-vite build",
+    "preview": "electron-vite preview",
+    "typecheck:node": "tsc --noEmit -p tsconfig.node.json",
+    "typecheck:web": "tsc --noEmit -p tsconfig.web.json",
+    "typecheck": "npm run typecheck:node && npm run typecheck:web",
+    "test": "vitest run",
+    "postinstall": "electron-builder install-app-deps",
+    "dist": "npm run build && electron-builder",
+    "dist:mac": "npm run build && electron-builder --mac",
+    "dist:win": "npm run build && electron-builder --win",
+    "dist:linux": "npm run build && electron-builder --linux"
+  },
+  "dependencies": {
+    "mammoth": "^1.13.1",
+    "pdf-parse": "^2.4.5"
+  },
+  "devDependencies": {
+    "@codemirror/lang-markdown": "^6.5.3",
+    "@codemirror/view": "^6.44.2",
+    "@types/node": "^22.10.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@uiw/react-codemirror": "^4.25.14",
+    "@vitejs/plugin-react": "^6.3.1",
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0",
+    "electron-vite": "^6.0.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-markdown": "^10.1.0",
+    "react-resizable-panels": "^4.27.2",
+    "remark-gfm": "^4.0.1",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
+  }
+}

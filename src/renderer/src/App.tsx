@@ -1,0 +1,231 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Group, Panel, Separator, usePanelRef } from 'react-resizable-panels'
+import type { AppSettings, FileNode } from '@shared/types'
+import Chat from './components/Chat'
+import DocumentPane from './components/DocumentPane'
+import FileTree from './components/FileTree'
+import IngestPanel from './components/IngestPanel'
+import Settings from './components/Settings'
+import { loadSessions, newSession, saveSessions, type Session } from './lib/sessions'
+
+function useDarkMode(theme: AppSettings['theme'] | undefined): boolean {
+  const query = window.matchMedia('(prefers-color-scheme: dark)')
+  const [systemDark, setSystemDark] = useState(query.matches)
+  useEffect(() => {
+    const fn = (e: MediaQueryListEvent): void => setSystemDark(e.matches)
+    query.addEventListener('change', fn)
+    return () => query.removeEventListener('change', fn)
+  }, [query])
+  return theme === 'dark' || (theme !== 'light' && systemDark)
+}
+
+export default function App(): React.JSX.Element {
+  const [settings, setSettings] = useState<AppSettings | null>(null)
+  const [showSettings, setShowSettings] = useState(false)
+  const [tree, setTree] = useState<FileNode[]>([])
+  const [sessions, setSessions] = useState<Session[]>(() => {
+    const s = loadSessions()
+    return s.length ? s : [newSession()]
+  })
+  const [activeId, setActiveId] = useState(sessions[0].id)
+  const [tabs, setTabs] = useState<string[]>([])
+  const [activeTab, setActiveTab] = useState<string | null>(null)
+  const [ingestPaths, setIngestPaths] = useState<string[] | null>(null)
+  const [dragging, setDragging] = useState(false)
+  const leftPanel = usePanelRef()
+  const docPanel = usePanelRef()
+  const dark = useDarkMode(settings?.theme)
+
+  useEffect(() => {
+    window.api.getSettings().then(setSettings)
+  }, [])
+
+  const refreshTree = useCallback(() => {
+    window.api.tree().then(setTree)
+  }, [])
+  useEffect(() => {
+    refreshTree()
+    return window.api.onKbChanged(refreshTree)
+  }, [refreshTree, settings?.knowledgeBasePath])
+
+  useEffect(() => saveSessions(sessions), [sessions])
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', dark)
+  }, [dark])
+
+  const active = sessions.find((s) => s.id === activeId) ?? sessions[0]
+  const activeProvider = settings?.providers.find((p) => p.id === settings.activeProviderId)
+  const ready = !!activeProvider?.model
+
+  const updateSession = useCallback((id: string, update: (s: Session) => Session) => {
+    setSessions((all) => all.map((x) => (x.id === id ? update(x) : x)))
+  }, [])
+
+  const openFile = useCallback(
+    (path: string) => {
+      setTabs((t) => (t.includes(path) ? t : [...t, path]))
+      setActiveTab(path)
+      if (docPanel.current?.isCollapsed()) docPanel.current.expand()
+    },
+    [docPanel]
+  )
+
+  const closeTab = (path: string): void => {
+    setTabs((t) => {
+      const next = t.filter((x) => x !== path)
+      if (activeTab === path) setActiveTab(next[next.length - 1] ?? null)
+      return next
+    })
+  }
+
+  const startNewChat = (): void => {
+    const s = newSession()
+    setSessions((all) => [s, ...all.filter((x) => x.messages.length > 0)])
+    setActiveId(s.id)
+  }
+
+  const ordered = useMemo(
+    () => [...sessions].sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updatedAt - a.updatedAt),
+    [sessions]
+  )
+
+  const addSources = async (folders: boolean): Promise<void> => {
+    const paths = await window.api.pickSources(folders)
+    if (paths.length) setIngestPaths(paths)
+  }
+
+  if (!settings) return <div className="pad muted">Loading…</div>
+
+  if (!settings.knowledgeBasePath)
+    return (
+      <div className="welcome">
+        <h1>Welcome to AI Knowledge Base</h1>
+        <p>
+          Collect your documents in one place. An AI assistant reads them, writes an organised wiki for you, and answers questions with links
+          back to the originals.
+        </p>
+        <ol>
+          <li>Choose a folder for your knowledge base. A new, empty folder is best.</li>
+          <li>Connect an AI provider, online or on your own computer.</li>
+          <li>Drag documents into the window.</li>
+        </ol>
+        <button
+          className="primary big"
+          onClick={async () => {
+            const p = await window.api.chooseKnowledgeBase()
+            if (!p) return
+            const next = await window.api.saveSettings({ knowledgeBasePath: p })
+            setSettings(next)
+            if (!next.providers.length) setShowSettings(true)
+          }}
+        >
+          Choose a folder
+        </button>
+      </div>
+    )
+
+  return (
+    <div
+      className={`app ${dragging ? 'dragging' : ''}`}
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes('Files')) {
+          e.preventDefault()
+          setDragging(true)
+        }
+      }}
+      onDragLeave={(e) => {
+        if (e.currentTarget === e.target || !e.relatedTarget) setDragging(false)
+      }}
+      onDrop={(e) => {
+        e.preventDefault()
+        setDragging(false)
+        const paths = Array.from(e.dataTransfer.files)
+          .map((f) => window.api.pathForFile(f))
+          .filter(Boolean)
+        if (!paths.length) return
+        if (!ready) setShowSettings(true)
+        else setIngestPaths(paths)
+      }}
+    >
+      <header className="topbar">
+        <button className="icon" title="Show or hide the sidebar" onClick={() => (leftPanel.current?.isCollapsed() ? leftPanel.current.expand() : leftPanel.current?.collapse())}>
+          ☰
+        </button>
+        <span className="app-title">AI Knowledge Base</span>
+        <span className="grow" />
+        <span className="muted small">{activeProvider ? `${activeProvider.label} · ${activeProvider.model ?? 'no model'}` : 'No AI provider'}</span>
+        <button onClick={() => setShowSettings(true)}>Settings</button>
+        <button className="icon" title="Show or hide documents" onClick={() => (docPanel.current?.isCollapsed() ? docPanel.current.expand() : docPanel.current?.collapse())}>
+          ▤
+        </button>
+      </header>
+
+      <Group orientation="horizontal" className="workspace">
+        <Panel id="left" panelRef={leftPanel} defaultSize="22" minSize="14" collapsible collapsedSize={0}>
+          <Group orientation="vertical">
+            <Panel id="sessions" defaultSize="40" minSize="15">
+              <div className="side-section">
+                <div className="side-head">
+                  <span>Chats</span>
+                  <button onClick={startNewChat}>+ New</button>
+                </div>
+                <div className="session-list">
+                  {ordered.map((s) => (
+                    <div key={s.id} className={`session ${s.id === active.id ? 'active' : ''}`} onClick={() => setActiveId(s.id)}>
+                      <span className="grow ellipsis">{s.title}</span>
+                      <button
+                        className={`pin ${s.pinned ? 'on' : ''}`}
+                        title={s.pinned ? 'Unpin' : 'Pin'}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          updateSession(s.id, (x) => ({ ...x, pinned: !x.pinned }))
+                        }}
+                      >
+                        ★
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </Panel>
+            <Separator className="sep-h" />
+            <Panel id="files" minSize="20">
+              <div className="side-section">
+                <div className="side-head">
+                  <span>Files</span>
+                  <button onClick={() => addSources(false)} title="Add files">+ Files</button>
+                  <button onClick={() => addSources(true)} title="Add a folder">+ Folder</button>
+                </div>
+                <FileTree nodes={tree} activePath={activeTab} onOpen={openFile} />
+              </div>
+            </Panel>
+          </Group>
+        </Panel>
+        <Separator className="sep-v" />
+        <Panel id="chat" minSize="25">
+          <Chat key={active.id} session={active} onChange={updateSession} onOpen={openFile} ready={ready} onOpenSettings={() => setShowSettings(true)} />
+        </Panel>
+        <Separator className="sep-v" />
+        <Panel id="docs" panelRef={docPanel} defaultSize="34" minSize="18" collapsible collapsedSize={0}>
+          <DocumentPane tabs={tabs} active={activeTab} onSelect={setActiveTab} onClose={closeTab} onOpen={openFile} dark={dark} />
+        </Panel>
+      </Group>
+
+      {dragging && <div className="drop-hint">Drop files or folders to add them to your knowledge base</div>}
+      {showSettings && <Settings settings={settings} onChange={setSettings} onClose={() => setShowSettings(false)} />}
+      {ingestPaths && (
+        <IngestPanel
+          paths={ingestPaths}
+          onOpen={(p) => {
+            setIngestPaths(null)
+            openFile(p)
+          }}
+          onClose={() => {
+            setIngestPaths(null)
+            refreshTree()
+          }}
+        />
+      )}
+    </div>
+  )
+}

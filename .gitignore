@@ -1,0 +1,9 @@
+node_modules/
+out/
+dist/
+*.log
+.DS_Store
+# Private builds and handoff docs never go in the public repo
+handoff/
+*.private.md
+*.tsbuildinfo

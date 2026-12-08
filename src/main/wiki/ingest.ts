@@ -1,0 +1,160 @@
+import { copyFile, mkdir, readdir, stat } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
+import { basename, extname, join, relative } from 'node:path'
+import type { IngestEvent } from '@shared/types'
+import { INGEST_SYSTEM_PROMPT } from '@shared/prompts'
+import { complete, type Connection } from '../providers'
+import { extractText, isSupported } from './extract'
+import {
+  INDEX_FILE, LOG_FILE, RAW_DIR, WIKI_DIR, appendLog, ensureKnowledgeBase, listPages, readSchema,
+  rebuildIndex, safeResolve, searchPages, toPosix, writePage
+} from './store'
+
+/** Longest slice of a source sent in one request. Larger files are split into parts. */
+const CHUNK_CHARS = 60_000
+
+interface Planned {
+  abs: string
+  /** Where the copy lives inside raw/, relative to the knowledge base root. */
+  rawRel: string
+}
+
+/** Expands dropped folders into files, keeping each folder's name as a subfolder of raw/. */
+async function plan(root: string, paths: string[]): Promise<Planned[]> {
+  const out: Planned[] = []
+  const rawRoot = join(root, RAW_DIR)
+  const visit = async (abs: string, relBase: string): Promise<void> => {
+    const s = await stat(abs)
+    const name = basename(abs)
+    if (name.startsWith('.')) return
+    if (s.isDirectory()) {
+      for (const child of await readdir(abs)) await visit(join(abs, child), `${relBase}${name}/`)
+    } else {
+      out.push({ abs, rawRel: `${RAW_DIR}/${relBase}${name}` })
+    }
+  }
+  for (const p of paths) {
+    // Files already inside raw/ are re-ingested in place, not copied again.
+    const inRaw = relative(rawRoot, p)
+    if (!inRaw.startsWith('..') && !inRaw.startsWith('/') && (await stat(p)).isFile()) {
+      out.push({ abs: p, rawRel: `${RAW_DIR}/${toPosix(inRaw)}` })
+      continue
+    }
+    await visit(p, '')
+  }
+  return out
+}
+
+function uniqueRawPath(root: string, rel: string, src: string): string {
+  let candidate = rel
+  let n = 2
+  while (existsSync(join(root, candidate))) {
+    const abs = join(root, candidate)
+    if (abs === src) return candidate
+    const ext = extname(rel)
+    candidate = `${rel.slice(0, rel.length - ext.length)} (${n++})${ext}`
+  }
+  return candidate
+}
+
+/** Parses the "=== PAGE: path ===" blocks the ingest prompt asks for. */
+export function parsePages(output: string): { pages: Array<{ path: string; content: string }>; summary: string } {
+  const pages: Array<{ path: string; content: string }> = []
+  const re = /===\s*PAGE:\s*(.+?)\s*===\r?\n([\s\S]*?)\r?\n===\s*END PAGE\s*===/g
+  let m: RegExpExecArray | null
+  while ((m = re.exec(output))) {
+    let path = m[1].trim().replace(/^\.?\//, '')
+    if (!path.startsWith(`${WIKI_DIR}/`)) path = `${WIKI_DIR}/${path}`
+    if (!path.endsWith('.md')) path += '.md'
+    if (path === INDEX_FILE || path === LOG_FILE) continue
+    pages.push({ path, content: m[2].replace(/^```(?:markdown|md)?\r?\n|\r?\n```\s*$/g, '').trim() })
+  }
+  const summary = /===\s*SUMMARY\s*===\s*([\s\S]*)$/.exec(output)?.[1].trim() ?? ''
+  return { pages, summary }
+}
+
+export async function ingest(
+  root: string,
+  paths: string[],
+  conn: Connection,
+  note: string | undefined,
+  emit: (e: IngestEvent) => void,
+  signal?: AbortSignal
+): Promise<void> {
+  ensureKnowledgeBase(root)
+  const items = await plan(root, paths)
+  emit({ type: 'start', total: items.length })
+  const schema = readSchema(root)
+  const written = new Set<string>()
+  const errors: string[] = []
+
+  for (let i = 0; i < items.length; i++) {
+    if (signal?.aborted) break
+    const item = items[i]
+    const name = basename(item.abs)
+    try {
+      emit({ type: 'file', index: i, name, stage: 'copying' })
+      const rawRel = uniqueRawPath(root, item.rawRel, item.abs)
+      const rawAbs = safeResolve(root, rawRel)
+      if (rawAbs !== item.abs) {
+        await mkdir(join(rawAbs, '..'), { recursive: true })
+        await copyFile(item.abs, rawAbs)
+      }
+      if (!isSupported(rawAbs)) {
+        emit({ type: 'file', index: i, name, stage: 'skipped', detail: 'Kept in raw/, but this file type can’t be read yet.' })
+        appendLog(root, `Added ${rawRel} (not summarised: unsupported file type).`)
+        continue
+      }
+      emit({ type: 'file', index: i, name, stage: 'reading' })
+      const text = (await extractText(rawAbs))?.trim()
+      if (!text) {
+        emit({ type: 'file', index: i, name, stage: 'skipped', detail: 'No readable text found (a scanned PDF needs OCR).' })
+        appendLog(root, `Added ${rawRel} (no readable text).`)
+        continue
+      }
+
+      const chunks: string[] = []
+      for (let at = 0; at < text.length; at += CHUNK_CHARS) chunks.push(text.slice(at, at + CHUNK_CHARS))
+      const summaries: string[] = []
+      for (let c = 0; c < chunks.length; c++) {
+        emit({ type: 'file', index: i, name, stage: 'writing', detail: chunks.length > 1 ? `part ${c + 1} of ${chunks.length}` : undefined })
+        const pages = listPages(root)
+        const related = searchPages(pages, `${name} ${chunks[c].slice(0, 4000)}`, 4)
+        const prompt = [
+          `<schema>\n${schema}\n</schema>`,
+          `<index>\n${pages.map((p) => `- ${p.path}: ${p.title}${p.summary ? ` — ${p.summary}` : ''}`).join('\n') || '(empty)'}\n</index>`,
+          related.length
+            ? `<existing_pages>\n${related.map((p) => `<page path="${p.path}">\n${p.content}\n</page>`).join('\n')}\n</existing_pages>`
+            : '',
+          `<source path="${rawRel}"${chunks.length > 1 ? ` part="${c + 1} of ${chunks.length}"` : ''}>\n${chunks[c]}\n</source>`,
+          note ? `Guidance from the user: ${note}` : '',
+          `Today's date is ${new Date().toISOString().slice(0, 10)}.`
+        ]
+          .filter(Boolean)
+          .join('\n\n')
+        const { text: out } = await complete(conn, {
+          system: INGEST_SYSTEM_PROMPT,
+          messages: [{ role: 'user', content: prompt }],
+          maxTokens: 16_000,
+          signal
+        })
+        const parsed = parsePages(out)
+        if (!parsed.pages.length) throw new Error('The model replied without any wiki pages. Try a more capable model.')
+        for (const p of parsed.pages) {
+          writePage(root, p.path, p.content)
+          written.add(p.path)
+        }
+        if (parsed.summary) summaries.push(parsed.summary)
+      }
+      rebuildIndex(root)
+      appendLog(root, `Ingested ${rawRel}.\n${summaries.join(' ')}`)
+      emit({ type: 'file', index: i, name, stage: 'done' })
+    } catch (err) {
+      const msg = `${name}: ${(err as Error).message}`
+      errors.push(msg)
+      emit({ type: 'file', index: i, name, stage: 'skipped', detail: (err as Error).message })
+    }
+  }
+  rebuildIndex(root)
+  emit({ type: 'finished', pagesWritten: [...written], errors })
+}

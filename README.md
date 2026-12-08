@@ -1,0 +1,58 @@
+# AI Knowledge Base
+
+A desktop app that turns a folder of documents into a wiki an AI keeps up to date, then answers your questions from it with links back to the original files. It's a point-and-click version of Andrej Karpathy's [LLM Wiki](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f) technique, built for people who have never used an AI tool before.
+
+Runs on macOS, Windows and Linux (including WSL2). Works with online AI services or with models running privately on your own computer.
+
+## What it does
+
+- **Drop in documents.** Drag files or whole folders into the window (or use **+ Files** / **+ Folder**). Originals are copied into `raw/` and never changed. The AI reads each one and writes or updates topic pages in `wiki/`. Reads Markdown, text, code, CSV, JSON, HTML, PDF and Word (.docx).
+- **Ask questions.** The chat looks in your wiki first, cites the pages and original files it used, and clearly says when your knowledge base doesn't cover something.
+- **Browse and edit.** A file browser, tabbed document viewer (Markdown, images, PDF) and a Markdown editor, in panes you can resize or hide.
+- **Pick any AI provider.** Presets for Anthropic, OpenAI, Google Gemini, xAI Grok, OpenRouter, Ollama Cloud, plus Ollama, LM Studio and llama.cpp on your own computer, or any OpenAI-compatible server. Fetches the model list for you. API keys are encrypted with your operating system's keychain.
+
+## Your knowledge base on disk
+
+It's just a folder you choose, so you can back it up, sync it or put it in git.
+
+```
+My Knowledge Base/
+  AGENTS.md        how the AI should organise this wiki (you can edit it)
+  raw/             your original files, exactly as added
+  wiki/
+    index.md       list of every page, rebuilt automatically
+    log.md         what was added and when
+    *.md           topic pages written by the AI
+```
+
+## Install
+
+Download the installer for your system from the Releases page:
+
+| System | File |
+| --- | --- |
+| macOS | `.dmg` (Apple silicon or Intel) |
+| Windows | `Setup .exe` (installer) or `Portable .exe` (no install) |
+| Linux / WSL2 | `.AppImage` (any distro) or `.deb` (Debian, Ubuntu) |
+
+Builds are not code-signed yet, so macOS and Windows will warn on first launch.
+
+## Develop
+
+Requires Node.js 22 or newer.
+
+```bash
+npm install
+npm run dev        # run with hot reload
+npm test           # unit tests
+npm run typecheck
+npm run dist:linux # or dist:mac / dist:win; output goes to dist/
+```
+
+macOS installers must be built on a Mac and Windows installers are most reliable on Windows; the GitHub Actions workflow in `.github/workflows/build.yml` builds all three.
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the code is organised and what's planned.
+
+## License
+
+MIT
