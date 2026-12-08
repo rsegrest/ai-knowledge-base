@@ -7,6 +7,7 @@ import FileTree from './components/FileTree'
 import IngestPanel from './components/IngestPanel'
 import Settings from './components/Settings'
 import WikiSwitcher from './components/WikiSwitcher'
+import { WikiFiles, flattenTree } from './lib/wikilinks'
 import { loadSessions, newSession, saveSessions, wikiName, type Session } from './lib/sessions'
 
 function useDarkMode(theme: AppSettings['theme'] | undefined): boolean {
@@ -86,6 +87,7 @@ export default function App(): React.JSX.Element {
     document.documentElement.classList.toggle('dark', dark)
   }, [dark])
 
+  const wikiFiles = useMemo(() => flattenTree(tree), [tree])
   const active = sessions.find((s) => s.id === activeId) ?? sessions[0]
   const activeProvider = settings?.providers.find((p) => p.id === settings.activeProviderId)
   const ready = !!activeProvider?.model
@@ -150,7 +152,13 @@ export default function App(): React.JSX.Element {
           onClick={async () => {
             const p = await window.api.chooseKnowledgeBase()
             if (!p) return
-            const next = await window.api.saveSettings({ knowledgeBasePath: p })
+            let next: AppSettings
+            try {
+              next = await window.api.saveSettings({ knowledgeBasePath: p })
+            } catch (e) {
+              if (!String(e).includes('CANCELLED')) alert(String((e as Error).message ?? e))
+              return
+            }
             setSettings(next)
             if (!next.providers.length) setShowSettings(true)
           }}
@@ -161,6 +169,7 @@ export default function App(): React.JSX.Element {
     )
 
   return (
+    <WikiFiles.Provider value={wikiFiles}>
     <div
       className={`app ${dragging ? 'dragging' : ''}`}
       onDragOver={(e) => {
@@ -271,5 +280,6 @@ export default function App(): React.JSX.Element {
         />
       )}
     </div>
+    </WikiFiles.Provider>
   )
 }

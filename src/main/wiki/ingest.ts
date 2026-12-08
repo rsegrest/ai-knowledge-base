@@ -6,8 +6,8 @@ import { INGEST_SYSTEM_PROMPT } from '@shared/prompts'
 import { complete, type Connection } from '../providers'
 import { extractText, isSupported } from './extract'
 import {
-  INDEX_FILE, LOG_FILE, RAW_DIR, WIKI_DIR, appendLog, ensureKnowledgeBase, listPages, readSchema,
-  rebuildIndex, safeResolve, searchPages, toPosix, writePage
+  appendLog, describeLayout, detectLayout, listPages, readSchema, safeResolve, searchPages, toPosix, updateIndex,
+  writePage, type Layout
 } from './store'
 
 /** Longest slice of a source sent in one request. Larger files are split into parts. */
@@ -20,9 +20,9 @@ interface Planned {
 }
 
 /** Expands dropped folders into files, keeping each folder's name as a subfolder of raw/. */
-async function plan(root: string, paths: string[]): Promise<Planned[]> {
+async function plan(root: string, rawDir: string, paths: string[]): Promise<Planned[]> {
   const out: Planned[] = []
-  const rawRoot = join(root, RAW_DIR)
+  const rawRoot = join(root, rawDir)
   const visit = async (abs: string, relBase: string): Promise<void> => {
     const s = await stat(abs)
     const name = basename(abs)
@@ -30,14 +30,14 @@ async function plan(root: string, paths: string[]): Promise<Planned[]> {
     if (s.isDirectory()) {
       for (const child of await readdir(abs)) await visit(join(abs, child), `${relBase}${name}/`)
     } else {
-      out.push({ abs, rawRel: `${RAW_DIR}/${relBase}${name}` })
+      out.push({ abs, rawRel: `${rawDir}/${relBase}${name}` })
     }
   }
   for (const p of paths) {
     // Files already inside raw/ are re-ingested in place, not copied again.
     const inRaw = relative(rawRoot, p)
     if (!inRaw.startsWith('..') && !inRaw.startsWith('/') && (await stat(p)).isFile()) {
-      out.push({ abs: p, rawRel: `${RAW_DIR}/${toPosix(inRaw)}` })
+      out.push({ abs: p, rawRel: `${rawDir}/${toPosix(inRaw)}` })
       continue
     }
     await visit(p, '')
@@ -58,15 +58,17 @@ function uniqueRawPath(root: string, rel: string, src: string): string {
 }
 
 /** Parses the "=== PAGE: path ===" blocks the ingest prompt asks for. */
-export function parsePages(output: string): { pages: Array<{ path: string; content: string }>; summary: string } {
+export function parsePages(output: string, layout: Layout): { pages: Array<{ path: string; content: string }>; summary: string } {
+  const reserved = new Set([layout.indexFile, layout.logFile, ...layout.schemaFiles].map((f) => f.toLowerCase()))
   const pages: Array<{ path: string; content: string }> = []
   const re = /===\s*PAGE:\s*(.+?)\s*===\r?\n([\s\S]*?)\r?\n===\s*END PAGE\s*===/g
   let m: RegExpExecArray | null
   while ((m = re.exec(output))) {
-    let path = m[1].trim().replace(/^\.?\//, '')
-    if (!path.startsWith(`${WIKI_DIR}/`)) path = `${WIKI_DIR}/${path}`
-    if (!path.endsWith('.md')) path += '.md'
-    if (path === INDEX_FILE || path === LOG_FILE) continue
+    let path = m[1].trim().replace(/^\.?\//, '').replace(/\\/g, '/')
+    if (layout.wikiDir && !path.startsWith(`${layout.wikiDir}/`)) path = `${layout.wikiDir}/${path}`
+    if (!path.toLowerCase().endsWith('.md')) path += '.md'
+    if (path.split('/').includes('..') || reserved.has(path.toLowerCase())) continue
+    if (path.toLowerCase().startsWith(`${layout.rawDir.toLowerCase()}/`)) continue
     pages.push({ path, content: m[2].replace(/^```(?:markdown|md)?\r?\n|\r?\n```\s*$/g, '').trim() })
   }
   const summary = /===\s*SUMMARY\s*===\s*([\s\S]*)$/.exec(output)?.[1].trim() ?? ''
@@ -81,10 +83,12 @@ export async function ingest(
   emit: (e: IngestEvent) => void,
   signal?: AbortSignal
 ): Promise<void> {
-  ensureKnowledgeBase(root)
-  const items = await plan(root, paths)
+  const layout = detectLayout(root)
+  await mkdir(join(root, layout.rawDir), { recursive: true })
+  const items = await plan(root, layout.rawDir, paths)
   emit({ type: 'start', total: items.length })
   const schema = readSchema(root)
+  const layoutText = describeLayout(root)
   const written = new Set<string>()
   const errors: string[] = []
 
@@ -102,26 +106,28 @@ export async function ingest(
       }
       if (!isSupported(rawAbs)) {
         emit({ type: 'file', index: i, name, stage: 'skipped', detail: 'Kept in raw/, but this file type can’t be read yet.' })
-        appendLog(root, `Added ${rawRel} (not summarised: unsupported file type).`)
+        appendLog(root, 'ingest', name, [`Raw: ${rawRel}`, 'Not summarised: this file type can’t be read yet'])
         continue
       }
       emit({ type: 'file', index: i, name, stage: 'reading' })
       const text = (await extractText(rawAbs))?.trim()
       if (!text) {
         emit({ type: 'file', index: i, name, stage: 'skipped', detail: 'No readable text found (a scanned PDF needs OCR).' })
-        appendLog(root, `Added ${rawRel} (no readable text).`)
+        appendLog(root, 'ingest', name, [`Raw: ${rawRel}`, 'Not summarised: no readable text'])
         continue
       }
 
       const chunks: string[] = []
       for (let at = 0; at < text.length; at += CHUNK_CHARS) chunks.push(text.slice(at, at + CHUNK_CHARS))
       const summaries: string[] = []
+      const fileWritten: string[] = []
       for (let c = 0; c < chunks.length; c++) {
         emit({ type: 'file', index: i, name, stage: 'writing', detail: chunks.length > 1 ? `part ${c + 1} of ${chunks.length}` : undefined })
         const pages = listPages(root)
         const related = searchPages(pages, `${name} ${chunks[c].slice(0, 4000)}`, 4)
         const prompt = [
           `<schema>\n${schema}\n</schema>`,
+          `<layout>\n${layoutText}\n</layout>`,
           `<index>\n${pages.map((p) => `- ${p.path}: ${p.title}${p.summary ? ` — ${p.summary}` : ''}`).join('\n') || '(empty)'}\n</index>`,
           related.length
             ? `<existing_pages>\n${related.map((p) => `<page path="${p.path}">\n${p.content}\n</page>`).join('\n')}\n</existing_pages>`
@@ -138,16 +144,22 @@ export async function ingest(
           maxTokens: 16_000,
           signal
         })
-        const parsed = parsePages(out)
+        const parsed = parsePages(out, detectLayout(root))
         if (!parsed.pages.length) throw new Error('The model replied without any wiki pages. Try a more capable model.')
         for (const p of parsed.pages) {
           writePage(root, p.path, p.content)
           written.add(p.path)
+          if (!fileWritten.includes(p.path)) fileWritten.push(p.path)
         }
         if (parsed.summary) summaries.push(parsed.summary)
       }
-      rebuildIndex(root)
-      appendLog(root, `Ingested ${rawRel}.\n${summaries.join(' ')}`)
+      updateIndex(root, fileWritten)
+      appendLog(root, 'ingest', name, [
+        `Raw: ${rawRel}`,
+        ...fileWritten.map((p) => `Wrote ${p}`),
+        summaries.join(' '),
+        'By AI Knowledge Base'
+      ])
       emit({ type: 'file', index: i, name, stage: 'done' })
     } catch (err) {
       const msg = `${name}: ${(err as Error).message}`
@@ -155,6 +167,5 @@ export async function ingest(
       emit({ type: 'file', index: i, name, stage: 'skipped', detail: (err as Error).message })
     }
   }
-  rebuildIndex(root)
   emit({ type: 'finished', pagesWritten: [...written], errors })
 }

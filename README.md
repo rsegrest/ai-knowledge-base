@@ -14,16 +14,22 @@ Runs on macOS, Windows and Linux (including WSL2). Works with online AI services
 
 ## Your knowledge base on disk
 
-It's just a folder you choose, so you can back it up, sync it or put it in git.
+It's just a folder you choose, so you can back it up, sync it, open it in Obsidian or put it in git.
+
+**Already have an LLM wiki?** Open its folder and the app uses it as it is: it reads your `SCHEMA.md` (or `CLAUDE.md` / `AGENTS.md`), your `index.md` and `log.md`, your page folders and `[[wikilinks]]`. Opening a wiki never adds or changes files. Adding documents writes pages in your wiki's own structure, adds new pages to the end of your index, and appends to your log.
+
+**Starting fresh?** Pick an empty folder and the app sets up:
 
 ```
-My Knowledge Base/
-  AGENTS.md        how the AI should organise this wiki (you can edit it)
-  raw/             your original files, exactly as added
-  wiki/
-    index.md       list of every page, rebuilt automatically
-    log.md         what was added and when
-    *.md           topic pages written by the AI
+my-wiki/
+  SCHEMA.md      how the AI should organise this wiki (edit it to describe your subject)
+  index.md       every page with a one-line summary
+  log.md         what was added and when
+  raw/           your original files, exactly as added
+  entities/      people, teams, organisations, projects
+  concepts/      topics, methods, procedures
+  comparisons/   side-by-side evaluations
+  queries/       answers worth keeping
 ```
 
 ## Install

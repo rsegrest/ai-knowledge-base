@@ -7,7 +7,8 @@ import type { AppSettings, ChatEventBody, ChatRequest, IngestRequest, ProviderCo
 import { buildChatSystemPrompt } from '@shared/prompts'
 import { getApiKey, getSettings, saveSettings, setApiKey } from './settings'
 import { explainError, listModels, streamChat, type Connection } from './providers'
-import { buildWikiContext, ensureKnowledgeBase, listTree, readSchema, safeResolve } from './wiki/store'
+import { DEFAULT_FOLDERS } from '@shared/prompts'
+import { buildWikiContext, createNewWiki, inspectFolder, listTree, readSchema, safeResolve } from './wiki/store'
 import { ingest } from './wiki/ingest'
 import { setupUserData } from './userData'
 
@@ -57,16 +58,37 @@ function watchKnowledgeBase(): void {
   }
 }
 
+/**
+ * Opening a folder never adds files to an existing wiki. An empty folder becomes a new wiki;
+ * a folder with files but no wiki pages is only set up after the user agrees.
+ */
+async function prepareFolder(root: string): Promise<void> {
+  const kind = inspectFolder(root)
+  if (kind === 'wiki') return
+  if (kind === 'other') {
+    const { response } = await dialog.showMessageBox(win!, {
+      type: 'question',
+      buttons: ['Start a new wiki here', 'Cancel'],
+      defaultId: 1,
+      cancelId: 1,
+      message: 'This folder has files but no wiki pages.',
+      detail: `Start a new wiki in it? This adds SCHEMA.md, index.md, log.md and the folders ${DEFAULT_FOLDERS.map((f) => `${f}/`).join(', ')}. Files already in the folder are not changed.`
+    })
+    if (response !== 0) throw new Error('CANCELLED')
+  }
+  createNewWiki(root)
+}
+
 function registerIpc(): void {
   ipcMain.handle('settings:get', () => getSettings())
-  ipcMain.handle('settings:save', (_e, patch: Partial<AppSettings>) => {
+  ipcMain.handle('settings:save', async (_e, patch: Partial<AppSettings>) => {
     const before = getSettings().knowledgeBasePath
     const switching = patch.knowledgeBasePath !== undefined && patch.knowledgeBasePath !== before
     if (switching && running.has('ingest'))
       throw new Error('Documents are still being added to this wiki. Wait for that to finish, or stop it, before switching.')
     if (switching && patch.knowledgeBasePath) {
       if (!existsSync(patch.knowledgeBasePath)) throw new Error(`The folder ${patch.knowledgeBasePath} can't be found. Is the drive connected?`)
-      ensureKnowledgeBase(patch.knowledgeBasePath)
+      await prepareFolder(patch.knowledgeBasePath)
       const recents = patch.recentKnowledgeBases ?? getSettings().recentKnowledgeBases
       patch = {
         ...patch,
@@ -242,13 +264,6 @@ app.whenReady().then(() => {
   const root = getSettings().knowledgeBasePath
   if (root && !getSettings().recentKnowledgeBases.includes(root))
     saveSettings({ recentKnowledgeBases: [root, ...getSettings().recentKnowledgeBases] })
-  if (root) {
-    try {
-      ensureKnowledgeBase(root)
-    } catch {
-      /* folder may be on an unplugged drive; the UI will ask again */
-    }
-  }
   watchKnowledgeBase()
   createWindow()
   app.on('activate', () => {

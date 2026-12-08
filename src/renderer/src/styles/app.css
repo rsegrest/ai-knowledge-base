@@ -169,3 +169,5 @@ progress { height: 10px; }
 .topbar-wiki { font-weight: 600; }
 .ingest-target { background: var(--bubble); border-radius: 6px; padding: 8px 10px; }
 .side-column > .grow { min-height: 0; }
+.kb-link.missing { color: var(--muted); text-decoration: underline dotted; cursor: help; }
+.chip.plain { border: 1px solid var(--border); display: inline-block; margin: 2px; }
