@@ -36,7 +36,10 @@ export default function Chat({ session, onChange, onOpen, ready, onOpenSettings 
         const msgs = [...s.messages]
         const last = { ...msgs[msgs.length - 1] } as UiMessage
         if (e.type === 'delta') last.content += e.text
-        else if (e.type === 'sources') last.sources = e.sources
+        else if (e.type === 'sources') {
+          last.sources = e.sources
+          last.pagesSearched = e.pagesSearched
+        }
         else if (e.type === 'usage') last.usage = { inputTokens: e.inputTokens, outputTokens: e.outputTokens, estimated: e.estimated }
         else if (e.type === 'error') last.error = e.message
         msgs[msgs.length - 1] = last
@@ -103,6 +106,15 @@ export default function Chat({ session, onChange, onOpen, ready, onOpenSettings 
                   <div className="thinking">Looking through your knowledge base…</div>
                 ) : null}
                 {m.error && <div className="error">{m.error}</div>}
+                {m.pagesSearched === 0 && (
+                  <div className="notice external small">
+                    No wiki pages were found in this folder, so this answer can’t come from your knowledge base. Check the folder in Settings, or
+                    add documents.
+                  </div>
+                )}
+                {m.pagesSearched !== undefined && m.pagesSearched > 0 && m.sources?.length === 0 && (
+                  <div className="notice small">None of your {m.pagesSearched} wiki pages matched this question.</div>
+                )}
                 {m.sources && m.sources.length > 0 && (
                   <div className="sources">
                     <span>Pages consulted:</span>

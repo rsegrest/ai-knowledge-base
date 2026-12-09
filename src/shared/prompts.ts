@@ -52,6 +52,15 @@ sources: [raw/source-file.pdf]
 - Every claim traceable to a source in raw/. When sources disagree, say so and cite both.
 `
 
+/**
+ * The AGENTS.md the first version wrote into every folder it opened, including wikis that already
+ * had their own conventions. An untouched copy next to the wiki's real schema is ignored.
+ */
+const FIRST_VERSION_SCHEMA = "# Knowledge base conventions\n\nThis file tells the assistant how to maintain this knowledge base. You can edit it.\n\n## Folders\n- `raw/` holds original documents exactly as they were added. Never change them.\n- `wiki/` holds pages the assistant writes. One topic per page.\n- `wiki/index.md` lists every page. The app rebuilds it after each change.\n- `wiki/log.md` records what was added and when.\n\n## Page format\nEvery wiki page starts with front matter:\n\n```\n---\ntitle: Human readable title\nsummary: One sentence describing the page.\nsources:\n  - raw/path/to/original.pdf\nupdated: 2026-01-31\n---\n```\n\nThen plain, well organised markdown. Link related pages with normal markdown links,\nfor example [Thermal vacuum testing](thermal-vacuum-testing.md).\n\n## Style\n- Write for a colleague who is new to the subject.\n- Prefer short sections, bullet lists and tables.\n- Keep facts traceable: every claim should come from a listed source.\n- When sources disagree, say so on the page and name both sources.\n- People, teams and projects each get their own page.\n"
+
+/** Default conventions files the app has shipped; identical copies don't count as the wiki's own. */
+export const LEGACY_DEFAULT_SCHEMAS = [FIRST_VERSION_SCHEMA, DEFAULT_SCHEMA]
+
 /** Folders a new wiki starts with, matching DEFAULT_SCHEMA. */
 export const DEFAULT_FOLDERS = ['raw', 'entities', 'concepts', 'comparisons', 'queries']
 

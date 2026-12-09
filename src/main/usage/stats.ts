@@ -1,4 +1,5 @@
 import type { ProviderUsageSource, UsageRange, UsageStats } from '@shared/types'
+import { localDate } from '@shared/dates'
 import type { Connection } from '../providers'
 import { askSageMonthlyTokens } from '../providers/asksage'
 import type { UsageLedger } from './ledger'
@@ -8,7 +9,7 @@ export interface UsageStatsProvider {
   getUsage(range: UsageRange): Promise<UsageStats>
 }
 
-const period = (range: UsageRange): string => `${new Date(range.from).toISOString().slice(0, 10)} to ${new Date(range.to - 1).toISOString().slice(0, 10)}`
+const period = (range: UsageRange): string => `${localDate(new Date(range.from))} to ${localDate(new Date(range.to - 1))}`
 
 /** Counts kept by this app. Works for every provider, but only sees requests made from this app. */
 export function ledgerStats(ledger: UsageLedger, providerId: string): UsageStatsProvider {
@@ -43,7 +44,7 @@ export function liteLlmStats(conn: Connection, fetchImpl: typeof fetch): UsageSt
   return {
     async getUsage(range) {
       const root = conn.baseUrl.replace(/\/+$/, '').replace(/\/v1$/, '')
-      const day = (ms: number): string => new Date(ms).toISOString().slice(0, 10)
+      const day = (ms: number): string => localDate(new Date(ms))
       const url = `${root}/user/daily/activity?start_date=${day(range.from)}&end_date=${day(range.to - 1)}`
       const res = await fetchImpl(url, { headers: { authorization: `Bearer ${conn.apiKey ?? ''}` } })
       if (!res.ok) throw new Error(`The usage report answered ${res.status}.`)

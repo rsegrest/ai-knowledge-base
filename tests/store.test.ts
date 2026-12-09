@@ -7,6 +7,8 @@ import {
   rebuildIndex, safeResolve, updateIndex, writePage
 } from '../src/main/wiki/store'
 import { ingest, parsePages } from '../src/main/wiki/ingest'
+import { LEGACY_DEFAULT_SCHEMAS } from '../src/shared/prompts'
+import { localDate } from '../src/shared/dates'
 
 const FIXTURE = join(__dirname, 'fixtures/obsidian-wiki')
 const tmp = (): string => mkdtempSync(join(tmpdir(), 'akb-'))
@@ -50,6 +52,7 @@ describe('opening an existing top-level wiki', () => {
       indexFile: 'index.md',
       logFile: 'log.md',
       schemaFiles: ['SCHEMA.md'],
+      strayDefaults: [],
       managedIndex: false,
       wikilinks: true
     })
@@ -189,6 +192,11 @@ describe('folders that are not wikis yet', () => {
     const other = tmp()
     writeFileSync(join(other, 'report.pdf'), '%PDF')
     expect(inspectFolder(other)).toBe('other')
+    // Markdown alone (a code repo with a README) is not enough to treat a folder as a wiki without asking.
+    const repo = tmp()
+    writeFileSync(join(repo, 'README.md'), '# My tool')
+    mkdirSync(join(repo, 'src'))
+    expect(inspectFolder(repo)).toBe('notes')
   })
 
   it('starts a new wiki in the top-level layout', () => {
@@ -239,6 +247,114 @@ describe('folders that are not wikis yet', () => {
     const d = tmp()
     expect(() => safeResolve(d, '../etc/passwd')).toThrow()
     expect(safeResolve(d, 'concepts/a.md')).toBe(join(d, 'concepts/a.md'))
+  })
+})
+
+describe('the AGENTS.md the first version added to existing wikis', () => {
+  const firstVersion = LEGACY_DEFAULT_SCHEMAS[0]
+  it('is the exact text that version shipped', () => {
+    expect(firstVersion.startsWith('# Knowledge base conventions\n')).toBe(true)
+    expect(firstVersion).toContain('People, teams and projects each get their own page.')
+  })
+
+  it('is not sent to the model, not a page, and not writable, when the wiki has its own schema', () => {
+    const d = existingWiki()
+    writeFileSync(join(d, 'AGENTS.md'), firstVersion)
+    const l = detectLayout(d)
+    expect(l.schemaFiles).toEqual(['SCHEMA.md'])
+    expect(l.strayDefaults).toEqual(['AGENTS.md'])
+    const schema = readSchema(d)
+    expect(schema).toContain('Spacecraft thermal engineering')
+    expect(schema).not.toContain('Knowledge base conventions')
+    expect(listPages(d).map((p) => p.path)).not.toContain('AGENTS.md')
+    expect(() => writePage(d, 'AGENTS.md', 'x')).toThrow()
+  })
+
+  it('still counts once the user has edited it', () => {
+    const d = existingWiki()
+    writeFileSync(join(d, 'AGENTS.md'), firstVersion + '\n- Always cite page numbers.\n')
+    expect(detectLayout(d).schemaFiles).toEqual(['SCHEMA.md', 'AGENTS.md'])
+  })
+
+  it('is used when it is the only conventions file (a wiki the first version created)', () => {
+    const d = tmp()
+    mkdirSync(join(d, 'wiki'))
+    writeFileSync(join(d, 'AGENTS.md'), firstVersion)
+    writeFileSync(join(d, 'wiki/a.md'), '# A')
+    expect(detectLayout(d)).toMatchObject({ schemaFiles: ['AGENTS.md'], strayDefaults: [] })
+  })
+})
+
+describe('chat retrieval', () => {
+  /** A wiki where one big page mentions everything, and the answer sits in one section of another page. */
+  const crowdedWiki = (): string => {
+    const d = existingWiki()
+    const filler = Array.from({ length: 400 }, (_, i) => `| PR-${i} | Requirement ${i} from Leah Wunch's worksheet about phone and budget routing | Gap |`).join('\n')
+    writeFileSync(join(d, 'concepts/requirements-tracker.md'), `---\ntitle: Requirements tracker\n---\n# Requirements tracker\n\n| ID | Item | Status |\n|---|---|---|\n${filler}\n`)
+    const people = Array.from({ length: 30 }, (_, i) => `## Team ${i}\n\n| Name | Role | Email | Phone |\n|---|---|---|---|\n| Person ${i} | Engineer | p${i}@example.org | 555-01${String(i).padStart(2, '0')} |\n`).join('\n')
+    writeFileSync(
+      join(d, 'entities/key-contacts.md'),
+      `---\ntitle: Key contacts\nsummary: People we work with.\n---\n# Key contacts\n\n${people}\n## Budget office\n\n| Name | Role | Email | Phone |\n|---|---|---|---|\n| Leah Wunch | Lead Budget Analyst | leah.wunch@example.org | 555-0199 |\n`
+    )
+    return d
+  }
+
+  it('sends the matching section of a long page instead of letting one big page fill the budget', () => {
+    const d = crowdedWiki()
+    const { context, sources } = buildWikiContext(d, "What is Leah Wunch's phone number?")
+    expect(context).toContain('| Leah Wunch | Lead Budget Analyst | leah.wunch@example.org | 555-0199 |')
+    expect(sources.map((s) => s.path)).toContain('entities/key-contacts.md')
+    // The unrelated team sections of the contacts page are left out.
+    expect(context).not.toContain('Person 17')
+    expect(context.length).toBeLessThanOrEqual(48_000)
+  })
+
+  it('keeps table headers when it splits a long table', () => {
+    const d = crowdedWiki()
+    const { context } = buildWikiContext(d, 'PR-350 requirement status')
+    expect(context).toContain('PR-350')
+    const page = context.slice(context.indexOf('<page path="concepts/requirements-tracker.md"'))
+    expect(page).toContain('| ID | Item | Status |')
+  })
+
+  it('still includes the index, after the pages', () => {
+    const { context } = buildWikiContext(existingWiki(), 'thermal vacuum chamber pressure')
+    expect(context.indexOf('<page path="concepts/thermal-vacuum-testing.md"')).toBeLessThan(context.indexOf('<page path="index.md">'))
+  })
+
+  it('reports how many pages it searched, so chat can warn when there are none', () => {
+    expect(buildWikiContext(existingWiki(), 'anything').pagesSearched).toBe(4)
+    expect(buildWikiContext(tmp(), 'anything').pagesSearched).toBe(0)
+  })
+})
+
+describe('generated output and .akbignore', () => {
+  it('leaves build/, dist/ and _archive/ out of pages at any depth, but keeps them in the file tree', () => {
+    const d = existingWiki()
+    for (const f of ['team-shareable/build/assembled/devguide.md', 'dist/x.md', '_archive/old.md', 'team-shareable/source/devguide.md']) {
+      mkdirSync(join(d, f, '..'), { recursive: true })
+      writeFileSync(join(d, f), '# Dev guide\n')
+    }
+    const paths = listPages(d).map((p) => p.path)
+    expect(paths).toContain('team-shareable/source/devguide.md')
+    expect(paths.filter((p) => /build|dist|_archive/.test(p))).toEqual([])
+    expect(listWikiTree(d).map((n) => n.name)).toContain('dist')
+  })
+
+  it('reads extra rules from .akbignore: names anywhere, paths from the root, ! to re-include', () => {
+    const d = existingWiki()
+    writeFileSync(join(d, '.akbignore'), '# private\ndrafts\nqueries/bakeout-duration.md\n!build\n')
+    mkdirSync(join(d, 'build'))
+    writeFileSync(join(d, 'build/notes.md'), '# Build notes')
+    const paths = listPages(d).map((p) => p.path).sort()
+    expect(paths).toEqual(['build/notes.md', 'concepts/thermal-vacuum-testing.md', 'entities/thermal-branch.md'])
+  })
+})
+
+describe('local dates', () => {
+  it('uses the local calendar day, not UTC', () => {
+    // 23:30 local on Dec 8 is already Dec 9 in UTC west of Greenwich.
+    expect(localDate(new Date(2026, 11, 8, 23, 30))).toBe('2026-12-08')
   })
 })
 

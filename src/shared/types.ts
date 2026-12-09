@@ -97,7 +97,8 @@ export interface ChatRequest {
 }
 
 export type ChatEvent =
-  | { requestId: string; type: 'sources'; sources: SourceRef[] }
+  /** pagesSearched: how many wiki pages retrieval looked through (0 means the answer can't come from the wiki). */
+  | { requestId: string; type: 'sources'; sources: SourceRef[]; pagesSearched?: number }
   | { requestId: string; type: 'delta'; text: string }
   | { requestId: string; type: 'usage'; inputTokens?: number; outputTokens?: number; estimated?: boolean }
   | { requestId: string; type: 'done' }

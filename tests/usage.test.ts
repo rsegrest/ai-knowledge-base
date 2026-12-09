@@ -73,8 +73,9 @@ describe('provider usage', () => {
       return new Response(JSON.stringify({ results: [], metadata: { total_spend: 0.45, total_prompt_tokens: 3776, total_completion_tokens: 5601, total_tokens: 9377 } }))
     }) as unknown as typeof fetch
     const s = await liteLlmStats({ kind: 'openai-compatible', baseUrl: 'https://gw.example.org/v1', apiKey: 'k' }, fetchImpl).getUsage({
-      from: Date.UTC(2026, 11, 1),
-      to: Date.UTC(2027, 0, 1)
+      // Ranges are local months, as monthRange() builds them.
+      from: new Date(2026, 11, 1).getTime(),
+      to: new Date(2027, 0, 1).getTime()
     })
     expect(url).toBe('https://gw.example.org/user/daily/activity?start_date=2026-12-01&end_date=2026-12-31')
     expect(s).toMatchObject({ inputTokens: 3776, outputTokens: 5601, total: 9377, spendUsd: 0.45, source: 'provider' })

@@ -48,7 +48,7 @@ electron-builder.yml   Mac dmg/zip, Windows NSIS + portable, Linux AppImage + de
 | Schema file | `SCHEMA.md`, `CLAUDE.md` and/or `AGENTS.md`, sent with every request; `detectLayout` finds them |
 | index.md | The wiki's own index. The AI files each new page's line under the right heading and the app inserts it; an app-made index is rebuilt |
 | log.md | Appended after each ingest as `## [YYYY-MM-DD] ingest \| file` |
-| Query | `buildWikiContext` sends the index plus the best-matching pages; the model answers and cites paths |
+| Query | `buildWikiContext` sends the best-matching sections of pages, then the index; the model answers and cites paths |
 
 Answers cite page and `raw/...` paths; the renderer turns those, `[[wikilinks]]` and `^[raw/...]` citations into links that open the file in the document pane.
 
@@ -61,7 +61,9 @@ Answers cite page and `raw/...` paths; the renderer turns those, `[[wikilinks]]`
 - **Three adapters cover all presets.** Gemini, Grok, OpenRouter, Ollama, LM Studio and llama.cpp all expose OpenAI-compatible endpoints. Ask Sage has its own API (`/server/query`, `x-access-tokens`), so it gets its own adapter; it answers in one piece rather than streaming.
 - **Usage ledger in SQLite** (`node:sqlite`, built into Electron's Node), metadata only. Token counts the provider reports are stored as `reported`; otherwise the app estimates at about four characters per token and marks the row `estimated`.
 - **Renderer is sandboxed.** The preload is built as CommonJS (`out/preload/index.cjs`) because sandboxed preloads can't be ES modules.
-- **Keyword search, not embeddings,** for picking wiki pages. Fine for hundreds of pages; see roadmap.
+- **Keyword search over page sections, not embeddings.** Pages are split at headings, and long tables are split with their header row repeated, so one long page can't use up the context budget. Rare terms count more than common ones. Fine for hundreds of pages; see roadmap.
+- **What counts as a page.** Every markdown file outside the sources folder, except the index, log, conventions files, `build/`, `dist/`, `out/` and `_archive/` folders at any depth, and anything listed in a `.akbignore` file in the wiki's root (one name or path per line; a bare name matches at any depth, `!name` re-includes a default). Skipped folders still show in the file tree.
+- **Opening a folder.** An empty folder becomes a new wiki. A folder with a conventions file, an `index.md` or a `wiki/` folder opens as it is. A folder with markdown but none of those (a notes folder, a code repo with a README) asks first. An untouched copy of the first version's default `AGENTS.md` next to the wiki's own schema is ignored.
 - **App data folder** is `ai-knowledge-base` (lowercase, no spaces) under `~/.config`, `~/Library/Application Support` or `%APPDATA%`. It holds settings, encrypted keys and chats; an older `AI Knowledge Base` folder is moved there on first launch.
 - **Chats are stored in the renderer's localStorage, one history per wiki**, not in the knowledge base folder, so they stay private to the machine.
 - **Linux without a keyring** (some WSL2 setups) stores API keys unencrypted in the user's profile folder rather than refusing to save them.

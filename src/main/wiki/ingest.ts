@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { basename, extname, join, relative } from 'node:path'
 import type { IngestEvent } from '@shared/types'
 import { INGEST_SYSTEM_PROMPT } from '@shared/prompts'
+import { localDate } from '@shared/dates'
 import { complete, type Connection, type Usage } from '../providers'
 import { extractText, isSupported } from './extract'
 import {
@@ -158,7 +159,7 @@ export async function ingest(
             : '',
           `<source path="${rawRel}"${chunks.length > 1 ? ` part="${c + 1} of ${chunks.length}"` : ''}>\n${chunks[c]}\n</source>`,
           note ? `Guidance from the user: ${note}` : '',
-          `Today's date is ${new Date().toISOString().slice(0, 10)}.`
+          `Today's date is ${localDate()}.`
         ]
           .filter(Boolean)
           .join('\n\n')

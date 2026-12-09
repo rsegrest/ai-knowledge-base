@@ -2,6 +2,8 @@ import type { ChatMessage, SourceRef } from '@shared/types'
 
 export interface UiMessage extends ChatMessage {
   sources?: SourceRef[]
+  /** Pages retrieval looked through for this answer. 0 = the wiki couldn't have been used. */
+  pagesSearched?: number
   error?: string
   usage?: { inputTokens?: number; outputTokens?: number; estimated?: boolean }
 }

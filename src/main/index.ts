@@ -15,7 +15,8 @@ import { pickProfile, suggestModels } from '@shared/models'
 import { getApiKey, getProviderEmail, getSettings, saveSettings, setApiKey, setForcedSettings, setProviderEmail } from './settings'
 import { explainError, listModels, streamChat, type Connection, type Usage } from './providers'
 import { askSageCountTokens, clearAskSageTokens } from './providers/asksage'
-import { buildWikiContext, createNewWiki, inspectFolder, listWikiTree, readSchema, safeResolve } from './wiki/store'
+import { adoptNotesFolder, buildWikiContext, createNewWiki, inspectFolder, listWikiTree, readSchema, safeResolve } from './wiki/store'
+import { localMonth } from '@shared/dates'
 import { ingest } from './wiki/ingest'
 import { setupUserData } from './userData'
 import { loadPolicy } from './policy'
@@ -127,11 +128,27 @@ function watchKnowledgeBase(): void {
 
 /**
  * Opening a folder never adds files to an existing wiki. An empty folder becomes a new wiki;
- * a folder with files but no wiki pages is only set up after the user agrees.
+ * anything else that isn't clearly a wiki is only set up after the user agrees.
  */
 async function prepareFolder(root: string): Promise<void> {
   const kind = inspectFolder(root)
   if (kind === 'wiki') return
+  if (kind === 'notes') {
+    // Markdown but no schema, index or wiki/ folder: a notes folder, or a code repo with a README.
+    const { response } = await dialog.showMessageBox(win!, {
+      type: 'question',
+      buttons: ['Use as a wiki', 'Open without changes', 'Cancel'],
+      defaultId: 1,
+      cancelId: 2,
+      message: 'This folder has markdown files but no wiki conventions or index.',
+      detail:
+        'Use as a wiki: adds SCHEMA.md, index.md and log.md so the assistant can maintain it. Your files are not changed.\n\n' +
+        'Open without changes: chat reads the markdown files as they are. Nothing is added until you add a document.'
+    })
+    if (response === 2) throw new Error('CANCELLED')
+    if (response === 0) adoptNotesFolder(root)
+    return
+  }
   if (kind === 'other') {
     const { response } = await dialog.showMessageBox(win!, {
       type: 'question',
@@ -289,8 +306,8 @@ function registerIpc(): void {
       // Retrieval uses the latest question plus the one before it, so follow-ups keep their topic.
       const users = req.messages.filter((m) => m.role === 'user')
       const query = users.slice(-2).map((m) => m.content).join('\n')
-      const { context, sources } = root ? buildWikiContext(root, query) : { context: '', sources: [] }
-      emit({ type: 'sources', sources })
+      const { context, sources, pagesSearched } = root ? buildWikiContext(root, query) : { context: '', sources: [], pagesSearched: 0 }
+      emit({ type: 'sources', sources, pagesSearched })
       const system = buildChatSystemPrompt({
         schema: root ? readSchema(root) : '',
         wikiContext: context,
@@ -370,7 +387,7 @@ function registerIpc(): void {
   })
   ipcMain.handle('usage:exportCsv', async (_e, range?: UsageRange) => {
     const r = range ?? monthRange()
-    const month = new Date(r.from).toISOString().slice(0, 7)
+    const month = localMonth(new Date(r.from))
     const out = await dialog.showSaveDialog(win!, { title: 'Export usage', defaultPath: `usage-${month}.csv`, filters: [{ name: 'CSV', extensions: ['csv'] }] })
     if (out.canceled || !out.filePath) return null
     await writeFile(out.filePath, ledger?.toCsv(r) ?? '')
