@@ -303,6 +303,62 @@ export function rebuildIndex(root: string): void {
   writeFileSync(join(root, l.indexFile), lines.join('\n'))
 }
 
+export interface IndexEntry {
+  /** Heading the line belongs under, e.g. "### Testing". Empty = no preference. */
+  heading: string
+  line: string
+}
+
+/** The page a line of an index points at, normalised to a root-relative path without .md. */
+function linkTarget(line: string, l: Layout): string | null {
+  const m = /\[\[([^\]|#]+)/.exec(line) ?? /\]\(([^)#\s]+)/.exec(line)
+  if (!m || /^[a-z]+:/i.test(m[1])) return null
+  const base = dirname(l.indexFile) === '.' ? '' : dirname(l.indexFile)
+  const t = m[1].trim().replace(/^\.?\//, '').replace(/\.md$/i, '')
+  return (base && !t.startsWith(`${base}/`) ? `${base}/${t}` : t).toLowerCase()
+}
+
+const headingText = (h: string): string => h.replace(/^#+\s*/, '').trim().toLowerCase()
+
+/**
+ * Puts the model's index lines into a user-owned index: a line for a page that is already listed
+ * replaces that line; a new one goes at the end of the list under its heading, or under a new
+ * heading at the end of the file. Only lines for pages that were just written are accepted, and
+ * nothing else in the index changes.
+ */
+export function applyIndexEntries(root: string, entries: IndexEntry[], writtenPages: string[]): void {
+  const l = detectLayout(root)
+  if (l.managedIndex || !entries.length) return
+  const abs = join(root, l.indexFile)
+  if (!existsSync(abs)) return
+  const allowed = new Set(writtenPages.map((p) => p.replace(/\.md$/i, '').toLowerCase()))
+  const lines = readFileSync(abs, 'utf8').split('\n')
+  const done = new Set<string>()
+  for (const e of entries) {
+    const target = linkTarget(e.line, l)
+    if (!target || !allowed.has(target) || done.has(target)) continue
+    done.add(target)
+    const existing = lines.findIndex((x) => /^\s*[-*]\s/.test(x) && linkTarget(x, l) === target)
+    if (existing !== -1) {
+      lines[existing] = e.line
+      continue
+    }
+    const h = e.heading ? lines.findIndex((x) => /^#{1,6}\s/.test(x) && headingText(x) === headingText(e.heading)) : -1
+    if (h === -1) {
+      while (lines.length && lines[lines.length - 1] === '') lines.pop()
+      if (e.heading) lines.push('', e.heading, '')
+      lines.push(e.line, '')
+      continue
+    }
+    // End of this section's content: just before the next heading, skipping trailing blank lines.
+    let end = lines.findIndex((x, i) => i > h && /^#{1,6}\s/.test(x))
+    if (end === -1) end = lines.length
+    while (end > h + 1 && lines[end - 1].trim() === '') end--
+    lines.splice(end, 0, e.line)
+  }
+  writeFileSync(abs, lines.join('\n'))
+}
+
 export const ADDED_HEADING = '## Added by AI Knowledge Base'
 
 /**

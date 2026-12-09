@@ -16,7 +16,7 @@ Runs on macOS, Windows and Linux (including WSL2). Works with online AI services
 
 It's just a folder you choose, so you can back it up, sync it, open it in Obsidian or put it in git.
 
-**Already have an LLM wiki?** Open its folder and the app uses it as it is: it reads your `SCHEMA.md` (or `CLAUDE.md` / `AGENTS.md`), your `index.md` and `log.md`, your page folders and `[[wikilinks]]`. Opening a wiki never adds or changes files. Adding documents writes pages in your wiki's own structure, adds new pages to the end of your index, and appends to your log.
+**Already have an LLM wiki?** Open its folder and the app uses it as it is: it reads your `SCHEMA.md` (or `CLAUDE.md` / `AGENTS.md`), your `index.md` and `log.md`, your page folders and `[[wikilinks]]`. Opening a wiki never adds or changes files. Adding documents writes pages in your wiki's own structure, files new pages under the right headings in your index, and appends to your log.
 
 **Starting fresh?** Pick an empty folder and the app sets up:
 

@@ -72,7 +72,8 @@ You will receive one new source document, the wiki's index, and the full text of
 - Create new pages for topics that have no page yet, and update existing pages when the source adds to or corrects them. Prefer updating over duplicating.
 - When you update an existing page, keep everything already on it that is still correct; add to it rather than rewriting it. Every page you output is complete and replaces the old file.
 - Record the source on each page the way the schema says (by default, a "sources" list in front matter with the source's path).
-- Use page paths relative to the knowledge base root, as in <layout>. Never output the index, the log, the conventions files, or anything in the sources folder; the app maintains those.
+- Use page paths relative to the knowledge base root, as in <layout>. Never output a whole index, log, conventions file, or anything in the sources folder.
+- Keep the index current: in the INDEX block, give one index line for every page you created, and for every updated page whose index line should change. Put each line under the existing index heading where it belongs (copy the heading exactly as it appears in <index>), or under a new heading if none fits. Write each line in the same style as the lines already in the index (link format, separator, summary length). The app inserts these lines in place and leaves the rest of the index untouched.
 - If the schema says nothing about format: start pages with front matter (title, summary, sources, updated), use lowercase-with-dashes.md file names, and link related pages with relative markdown links.
 - Do not invent facts that are not in the source or existing pages.
 
@@ -81,6 +82,11 @@ Output format, and nothing else:
 (full markdown of the page)
 === END PAGE ===
 (repeat for each page)
+=== INDEX ===
+## Heading as it appears in the index
+- (index line for a page, in the index's own style)
+(repeat headings and lines as needed)
+=== END INDEX ===
 === SUMMARY ===
 One or two sentences about what you added or changed.`
 

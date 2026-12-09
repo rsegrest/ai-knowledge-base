@@ -35,7 +35,7 @@ electron-builder.yml   Mac dmg/zip, Windows NSIS + portable, Linux AppImage + de
 | Raw sources are immutable | `raw/` (or `sources/`), copied on ingest; the viewer opens them read-only; the model can't write there |
 | The model owns the wiki | Pages written by `ingest.ts` from the model's `=== PAGE ===` blocks, in the wiki's own folders |
 | Schema file | `SCHEMA.md`, `CLAUDE.md` and/or `AGENTS.md`, sent with every request; `detectLayout` finds them |
-| index.md | The wiki's own index. A hand-made one only gets new pages appended; an app-made one is rebuilt |
+| index.md | The wiki's own index. The AI files each new page's line under the right heading and the app inserts it; an app-made index is rebuilt |
 | log.md | Appended after each ingest as `## [YYYY-MM-DD] ingest \| file` |
 | Query | `buildWikiContext` sends the index plus the best-matching pages; the model answers and cites paths |
 
@@ -45,7 +45,7 @@ Answers cite page and `raw/...` paths; the renderer turns those, `[[wikilinks]]`
 
 - **App name** "AI Knowledge Base", from the repo name. App id `io.github.rsegrest.aiknowledgebase`.
 - **License** MIT.
-- **Existing wikis are opened as they are.** The layout is detected (pages at the top level or in `wiki/`; `SCHEMA.md`, `CLAUDE.md` and `AGENTS.md` all read as conventions; the wiki's own `index.md` and `log.md`). Nothing is created in a non-empty folder without asking. A hand-made index is never rebuilt; new pages are added under "Added by AI Knowledge Base" at its end.
+- **Existing wikis are opened as they are.** The layout is detected (pages at the top level or in `wiki/`; `SCHEMA.md`, `CLAUDE.md` and `AGENTS.md` all read as conventions; the wiki's own `index.md` and `log.md`). Nothing is created in a non-empty folder without asking. An index the app did not create is never rebuilt: the AI writes an index line for each new or changed page under the heading where it belongs, and the app inserts or replaces just those lines (anything it leaves out goes under "Added by AI Knowledge Base" at the end).
 - **New wikis use the common top-level layout**: `SCHEMA.md`, `index.md`, `log.md`, `raw/`, `entities/`, `concepts/`, `comparisons/`, `queries/`, with `[[wikilinks]]`.
 - **Two adapters cover all presets.** Gemini, Grok, OpenRouter, Ollama, LM Studio and llama.cpp all expose OpenAI-compatible endpoints. Native Gemini/Ollama APIs can be added later if needed.
 - **Keyword search, not embeddings,** for picking wiki pages. Fine for hundreds of pages; see roadmap.

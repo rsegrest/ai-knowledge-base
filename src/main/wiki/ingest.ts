@@ -1,12 +1,12 @@
 import { copyFile, mkdir, readdir, stat } from 'node:fs/promises'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { basename, extname, join, relative } from 'node:path'
 import type { IngestEvent } from '@shared/types'
 import { INGEST_SYSTEM_PROMPT } from '@shared/prompts'
 import { complete, type Connection } from '../providers'
 import { extractText, isSupported } from './extract'
 import {
-  appendLog, describeLayout, detectLayout, listPages, readSchema, safeResolve, searchPages, toPosix, updateIndex,
+  type IndexEntry, appendLog, applyIndexEntries, describeLayout, detectLayout, listPages, readSchema, safeResolve, searchPages, toPosix, updateIndex,
   writePage, type Layout
 } from './store'
 
@@ -57,8 +57,21 @@ function uniqueRawPath(root: string, rel: string, src: string): string {
   return candidate
 }
 
+/** The real index.md text (so the model sees its headings and style), or a page list when there is none. */
+function indexForPrompt(root: string, layout: Layout, pages: Array<{ path: string; title: string; summary: string }>): string {
+  try {
+    const text = readFileSync(join(root, layout.indexFile), 'utf8')
+    return text.length > 40_000 ? `${text.slice(0, 40_000)}\n[...index truncated]` : text
+  } catch {
+    return pages.map((p) => `- ${p.path}: ${p.title}${p.summary ? ` — ${p.summary}` : ''}`).join('\n') || '(empty)'
+  }
+}
+
 /** Parses the "=== PAGE: path ===" blocks the ingest prompt asks for. */
-export function parsePages(output: string, layout: Layout): { pages: Array<{ path: string; content: string }>; summary: string } {
+export function parsePages(
+  output: string,
+  layout: Layout
+): { pages: Array<{ path: string; content: string }>; summary: string; indexEntries: IndexEntry[] } {
   const reserved = new Set([layout.indexFile, layout.logFile, ...layout.schemaFiles].map((f) => f.toLowerCase()))
   const pages: Array<{ path: string; content: string }> = []
   const re = /===\s*PAGE:\s*(.+?)\s*===\r?\n([\s\S]*?)\r?\n===\s*END PAGE\s*===/g
@@ -72,7 +85,14 @@ export function parsePages(output: string, layout: Layout): { pages: Array<{ pat
     pages.push({ path, content: m[2].replace(/^```(?:markdown|md)?\r?\n|\r?\n```\s*$/g, '').trim() })
   }
   const summary = /===\s*SUMMARY\s*===\s*([\s\S]*)$/.exec(output)?.[1].trim() ?? ''
-  return { pages, summary }
+  const indexEntries: IndexEntry[] = []
+  const block = /===\s*INDEX\s*===\r?\n([\s\S]*?)\r?\n===\s*END INDEX\s*===/.exec(output)?.[1] ?? ''
+  let heading = ''
+  for (const line of block.split(/\r?\n/)) {
+    if (/^#{1,6}\s+\S/.test(line)) heading = line.trim()
+    else if (/^\s*[-*]\s+\S/.test(line)) indexEntries.push({ heading, line: line.trimEnd() })
+  }
+  return { pages, summary, indexEntries }
 }
 
 export async function ingest(
@@ -120,6 +140,7 @@ export async function ingest(
       const chunks: string[] = []
       for (let at = 0; at < text.length; at += CHUNK_CHARS) chunks.push(text.slice(at, at + CHUNK_CHARS))
       const summaries: string[] = []
+      const indexEntries: IndexEntry[] = []
       const fileWritten: string[] = []
       for (let c = 0; c < chunks.length; c++) {
         emit({ type: 'file', index: i, name, stage: 'writing', detail: chunks.length > 1 ? `part ${c + 1} of ${chunks.length}` : undefined })
@@ -128,7 +149,7 @@ export async function ingest(
         const prompt = [
           `<schema>\n${schema}\n</schema>`,
           `<layout>\n${layoutText}\n</layout>`,
-          `<index>\n${pages.map((p) => `- ${p.path}: ${p.title}${p.summary ? ` — ${p.summary}` : ''}`).join('\n') || '(empty)'}\n</index>`,
+          `<index path="${layout.indexFile}">\n${indexForPrompt(root, layout, pages)}\n</index>`,
           related.length
             ? `<existing_pages>\n${related.map((p) => `<page path="${p.path}">\n${p.content}\n</page>`).join('\n')}\n</existing_pages>`
             : '',
@@ -152,7 +173,10 @@ export async function ingest(
           if (!fileWritten.includes(p.path)) fileWritten.push(p.path)
         }
         if (parsed.summary) summaries.push(parsed.summary)
+        indexEntries.push(...parsed.indexEntries)
       }
+      // The model files each new page under the right heading; anything it left out is appended at the end.
+      applyIndexEntries(root, indexEntries, fileWritten)
       updateIndex(root, fileWritten)
       appendLog(root, 'ingest', name, [
         `Raw: ${rawRel}`,

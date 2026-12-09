@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
-  appendLog, buildWikiContext, createNewWiki, detectLayout, inspectFolder, listPages, parseFrontMatter, readSchema,
+  appendLog, applyIndexEntries, buildWikiContext, createNewWiki, detectLayout, inspectFolder, listPages, parseFrontMatter, readSchema,
   rebuildIndex, safeResolve, updateIndex, writePage
 } from '../src/main/wiki/store'
 import { ingest, parsePages } from '../src/main/wiki/ingest'
@@ -123,6 +123,7 @@ describe('opening an existing top-level wiki', () => {
       '=== PAGE: entities/jane-doe.md ===\n---\ntitle: "Jane Doe"\ntype: entity\nsources: [raw/bakeout.md]\n---\nLeads bakeouts.\n=== END PAGE ===',
       '=== PAGE: index.md ===\nreplaced!\n=== END PAGE ===',
       '=== PAGE: SCHEMA.md ===\nreplaced!\n=== END PAGE ===',
+      '=== INDEX ===\n## Entities\n- [[entities/jane-doe]] — Jane Doe, bakeout lead\n- [[entities/thermal-branch]] — hijacked line for a page that was not written\n=== END INDEX ===',
       '=== SUMMARY ===\nAdded Jane Doe.'
     ].join('\n')
     let sentPrompt = ''
@@ -148,11 +149,35 @@ describe('opening an existing top-level wiki', () => {
     const changed = [...after.keys()].filter((k) => before.get(k) !== after.get(k)).sort()
     expect(changed).toEqual(['entities/jane-doe.md', 'index.md', 'log.md', 'raw/bakeout.md'])
     expect(after.get('SCHEMA.md')).toBe(before.get('SCHEMA.md'))
-    expect(after.get('index.md')!.startsWith(before.get('index.md')!)).toBe(true)
-    expect(after.get('index.md')).toContain('[[entities/jane-doe]]')
+    // Filed under its heading, right after the existing entity; nothing else in the index changed.
+    expect(after.get('index.md')).toBe(
+      before.get('index.md')!.replace(
+        '- [[entities/thermal-branch]] — The thermal branch and who to ask\n',
+        '- [[entities/thermal-branch]] — The thermal branch and who to ask\n- [[entities/jane-doe]] — Jane Doe, bakeout lead\n'
+      )
+    )
     expect(after.get('log.md')!.startsWith(before.get('log.md')!)).toBe(true)
     expect(existsSync(join(d, 'wiki'))).toBe(false)
     expect(existsSync(join(d, 'AGENTS.md'))).toBe(false)
+  })
+})
+
+describe('index entries from the model', () => {
+  it('replaces the line of an updated page and adds new headings at the end', () => {
+    const d = existingWiki()
+    const before = readFileSync(join(d, 'index.md'), 'utf8')
+    applyIndexEntries(
+      d,
+      [
+        { heading: '### Testing', line: '- [[concepts/thermal-vacuum-testing]] — How TVAC tests are run, now with bakeout' },
+        { heading: '## Queries', line: '- [[queries/bakeout-duration]] — How long a bakeout lasts' }
+      ],
+      ['concepts/thermal-vacuum-testing.md', 'queries/bakeout-duration.md']
+    )
+    expect(readFileSync(join(d, 'index.md'), 'utf8')).toBe(
+      before.replace('How TVAC tests are run\n', 'How TVAC tests are run, now with bakeout\n').replace(/\n*$/, '') +
+        '\n\n## Queries\n\n- [[queries/bakeout-duration]] — How long a bakeout lasts\n'
+    )
   })
 })
 
