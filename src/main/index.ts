@@ -4,7 +4,7 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises'
 import { dirname, extname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import type {
-  AppInfo, AppSettings, ChatEventBody, ChatRequest, Contact, IngestRequest, ProviderConfig, ProviderPreset, TestResult, UsageRange,
+  AppInfo, AppSettings, ChatEventBody, TerminalStartRequest, ChatRequest, Contact, IngestRequest, ProviderConfig, ProviderPreset, TestResult, UsageRange,
   UsageRecord, UsageSummary
 } from '@shared/types'
 import { DEFAULT_FOLDERS, buildChatSystemPrompt } from '@shared/prompts'
@@ -18,6 +18,7 @@ import { askSageCountTokens, clearAskSageTokens } from './providers/asksage'
 import { buildWikiContext, createNewWiki, inspectFolder, listWikiTree, readSchema, safeResolve } from './wiki/store'
 import { ingest } from './wiki/ingest'
 import { setupUserData } from './userData'
+import { killAllTerminals, killTerminal, resizeTerminal, startTerminal, writeTerminal } from './terminal'
 import { loadPolicy } from './policy'
 import { UsageLedger, estimateTokens, estimateTokensFromChars, monthRange } from './usage/ledger'
 import { StatsCache, providerStats } from './usage/stats'
@@ -148,6 +149,17 @@ async function prepareFolder(root: string): Promise<void> {
 
 function registerIpc(): void {
   ipcMain.handle('app:info', () => appInfo())
+
+  ipcMain.handle('terminal:start', (e, req: TerminalStartRequest) => {
+    if (policy.policy.disableTerminal) throw new Error('The terminal is turned off by your organisation\u2019s settings.')
+    const sender = e.sender
+    return startTerminal(req.id, { cwd: getSettings().knowledgeBasePath, cols: req.cols, rows: req.rows }, (channel, payload) => {
+      if (!sender.isDestroyed()) sender.send(channel, payload)
+    })
+  })
+  ipcMain.on('terminal:write', (_e, id: string, data: string) => writeTerminal(id, data))
+  ipcMain.on('terminal:resize', (_e, id: string, cols: number, rows: number) => resizeTerminal(id, cols, rows))
+  ipcMain.on('terminal:kill', (_e, id: string) => killTerminal(id))
   ipcMain.handle('settings:get', () => getSettings())
   ipcMain.handle('settings:save', async (_e, patch: Partial<AppSettings>) => {
     const before = getSettings().knowledgeBasePath
@@ -518,6 +530,9 @@ function createWindow(): void {
     }
   })
   win.on('ready-to-show', () => win?.show())
+  // A reload or crash loses the page's terminals, so end their shells too.
+  win.webContents.on('did-start-loading', killAllTerminals)
+  win.webContents.on('render-process-gone', killAllTerminals)
   // Links in answers open in the user's browser, never inside the app window.
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:/.test(url)) shell.openExternal(url)
@@ -566,6 +581,10 @@ app.whenReady().then(() => {
   })
 })
 
+// Shells die with the app; nothing keeps running in the background after it quits.
+app.on('will-quit', killAllTerminals)
+
 app.on('window-all-closed', () => {
+  killAllTerminals()
   if (process.platform !== 'darwin') app.quit()
 })

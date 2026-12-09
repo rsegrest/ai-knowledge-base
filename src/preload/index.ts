@@ -2,7 +2,7 @@ import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { Api } from '@shared/api'
 import type {
   AppInfo, AppSettings, CertificateRequest, ChatEvent, ChatRequest, Contact, FileNode, IngestEvent, IngestRequest, ModelInfo,
-  ModelSuggestions, TestResult, UsageRange, UsageSummary
+  ModelSuggestions, TerminalEvent, TerminalStartRequest, TerminalStarted, TestResult, UsageRange, UsageSummary
 } from '@shared/types'
 
 function on<T>(channel: string, fn: (payload: T) => void): () => void {
@@ -42,6 +42,20 @@ const api: Api = {
   startIngest: (req: IngestRequest): Promise<void> => ipcRenderer.invoke('ingest:start', req),
   stopIngest: (): Promise<void> => ipcRenderer.invoke('ingest:stop'),
   onIngestEvent: (fn: (e: IngestEvent) => void) => on<IngestEvent>('ingest:event', fn),
+
+  terminalStart: (req: TerminalStartRequest): Promise<TerminalStarted> => ipcRenderer.invoke('terminal:start', req),
+  // Keystrokes and resizes are fire-and-forget so typing never waits on a round trip.
+  terminalWrite: (id: string, data: string): void => ipcRenderer.send('terminal:write', id, data),
+  terminalResize: (id: string, cols: number, rows: number): void => ipcRenderer.send('terminal:resize', id, cols, rows),
+  terminalKill: (id: string): void => ipcRenderer.send('terminal:kill', id),
+  onTerminalEvent: (fn: (e: TerminalEvent) => void) => {
+    const offData = on<TerminalEvent>('terminal:data', fn)
+    const offExit = on<TerminalEvent>('terminal:exit', fn)
+    return () => {
+      offData()
+      offExit()
+    }
+  },
 
   usageSummary: (range?: UsageRange): Promise<UsageSummary> => ipcRenderer.invoke('usage:summary', range),
   exportUsageCsv: (range?: UsageRange): Promise<string | null> => ipcRenderer.invoke('usage:exportCsv', range),

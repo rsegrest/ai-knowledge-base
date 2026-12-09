@@ -7,8 +7,13 @@ files:
   - out/**
   - package.json
   - '!**/*.map'
+# Native modules here (node-pty, @napi-rs/canvas) use Node-API, which works across Node and
+# Electron versions, so there's nothing to rebuild for Electron at packaging time.
+npmRebuild: false
 asarUnpack:
   - resources/**
+  # node-pty's native module and its macOS spawn-helper must be real files to run
+  - node_modules/node-pty/**
 extraResources:
   - from: resources
     to: resources

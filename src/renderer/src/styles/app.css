@@ -195,3 +195,13 @@ progress { height: 10px; }
 .modal label.inline { display: flex; gap: 6px; align-items: center; font-weight: normal; }
 .kb-link.missing { color: var(--muted); text-decoration: underline dotted; cursor: help; }
 .chip.plain { border: 1px solid var(--border); display: inline-block; margin: 2px; }
+
+.terminal-pane { display: flex; flex-direction: column; height: 100%; background: var(--panel); border-top: 1px solid var(--border); }
+.terminal-bar { display: flex; align-items: center; gap: 6px; padding: 4px 8px; border-bottom: 1px solid var(--border); }
+.terminal-bar button { font-size: 12px; padding: 2px 8px; }
+.terminal-title { font-weight: 600; font-size: 12px; }
+.notice-inline { color: #b26a00; }
+:root.dark .notice-inline { color: #ffb74d; }
+.terminal-host { flex: 1; min-height: 0; padding: 4px 0 0 8px; background: #ffffff; }
+:root.dark .terminal-host { background: #141517; }
+.terminal-host .xterm { height: 100%; }
