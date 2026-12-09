@@ -289,20 +289,20 @@ describe('chat retrieval', () => {
   /** A wiki where one big page mentions everything, and the answer sits in one section of another page. */
   const crowdedWiki = (): string => {
     const d = existingWiki()
-    const filler = Array.from({ length: 400 }, (_, i) => `| PR-${i} | Requirement ${i} from Leah Wunch's worksheet about phone and budget routing | Gap |`).join('\n')
+    const filler = Array.from({ length: 400 }, (_, i) => `| PR-${i} | Requirement ${i} from Dana Okafor's worksheet about phone and budget routing | Gap |`).join('\n')
     writeFileSync(join(d, 'concepts/requirements-tracker.md'), `---\ntitle: Requirements tracker\n---\n# Requirements tracker\n\n| ID | Item | Status |\n|---|---|---|\n${filler}\n`)
     const people = Array.from({ length: 30 }, (_, i) => `## Team ${i}\n\n| Name | Role | Email | Phone |\n|---|---|---|---|\n| Person ${i} | Engineer | p${i}@example.org | 555-01${String(i).padStart(2, '0')} |\n`).join('\n')
     writeFileSync(
       join(d, 'entities/key-contacts.md'),
-      `---\ntitle: Key contacts\nsummary: People we work with.\n---\n# Key contacts\n\n${people}\n## Budget office\n\n| Name | Role | Email | Phone |\n|---|---|---|---|\n| Leah Wunch | Lead Budget Analyst | leah.wunch@example.org | 555-0199 |\n`
+      `---\ntitle: Key contacts\nsummary: People we work with.\n---\n# Key contacts\n\n${people}\n## Budget office\n\n| Name | Role | Email | Phone |\n|---|---|---|---|\n| Dana Okafor | Lead Budget Analyst | dana.okafor@example.org | 555-0199 |\n`
     )
     return d
   }
 
   it('sends the matching section of a long page instead of letting one big page fill the budget', () => {
     const d = crowdedWiki()
-    const { context, sources } = buildWikiContext(d, "What is Leah Wunch's phone number?")
-    expect(context).toContain('| Leah Wunch | Lead Budget Analyst | leah.wunch@example.org | 555-0199 |')
+    const { context, sources } = buildWikiContext(d, "What is Dana Okafor's phone number?")
+    expect(context).toContain('| Dana Okafor | Lead Budget Analyst | dana.okafor@example.org | 555-0199 |')
     expect(sources.map((s) => s.path)).toContain('entities/key-contacts.md')
     // The unrelated team sections of the contacts page are left out.
     expect(context).not.toContain('Person 17')

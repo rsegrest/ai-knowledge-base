@@ -539,9 +539,9 @@ function countHits(text: string, term: string, max = 20): number {
 /** One heading's worth of a page: the unit chat retrieval scores and sends. */
 export interface Section {
   page: WikiPage
-  /** Heading trail, e.g. "EM32: Metal Processes > Leadership". Empty for text before the first heading. */
+  /** Heading trail, e.g. "Thermal Branch > Leadership". Empty for text before the first heading. */
   heading: string
-  /** Heading slug for links, e.g. "em32-metal-processes". */
+  /** Heading slug for links, e.g. "thermal-branch". */
   anchor: string
   text: string
   /** Position in the page, to keep a page's sections in order. */
@@ -623,7 +623,7 @@ export function pageSections(page: WikiPage): Section[] {
 export function searchSections(pages: WikiPage[], query: string, limit = 40): Array<{ section: Section; score: number }> {
   const terms = [...new Set(tokenize(query))]
   if (!terms.length) return []
-  // Rare terms matter more than common ones ("wunch" beats "phone").
+  // Rare terms matter more than common ones ("okafor" beats "phone").
   const docs = pages.map((p) => p.content.toLowerCase())
   const weight = new Map(terms.map((t) => [t, Math.log(1 + pages.length / (1 + docs.filter((d: string) => d.includes(t)).length))]))
   const out: Array<{ section: Section; score: number }> = []

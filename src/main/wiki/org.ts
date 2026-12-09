@@ -5,7 +5,7 @@ import { listPages } from './store'
 /**
  * Builds the org chart from the wiki's own pages: every page whose front matter says
  * `kind: org-unit` or `kind: person` (the format is described in the default SCHEMA.md).
- * Links between them are wikilinks ("[[org-em32]]") or page paths, matched by file name.
+ * Links between them are wikilinks ("[[org-thermal]]") or page paths, matched by file name.
  */
 
 const FRONT = /^---\r?\n([\s\S]*?)\r?\n---/
@@ -18,7 +18,7 @@ const str = (v: unknown): string | undefined => {
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : v === undefined || v === null || v === '' ? [] : [v])
 const slugOf = (path: string): string => path.split('/').pop()!.replace(/\.md$/i, '')
 
-/** "[[org-em32]]", "[[entities/org/org-em32|EM32]]", "entities/org/org-em32.md" -> "org-em32". */
+/** "[[org-thermal]]", "[[entities/org/org-thermal|Thermal]]", "entities/org/org-thermal.md" -> "org-thermal". */
 export function linkTarget(v: unknown): string | null {
   const s = str(v)?.trim()
   if (!s) return null
