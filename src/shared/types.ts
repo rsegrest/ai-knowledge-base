@@ -363,5 +363,67 @@ export interface CertificateRequest {
   certificates: CertificateOption[]
 }
 
+// ---------- Org chart (read from the wiki's org unit and person pages) ----------
+
+/** One entry on an org unit page: a person in a role, or a vacant post. */
+export interface OrgMember {
+  name: string
+  nameAsShown?: string
+  role?: string
+  team?: string
+  leader: boolean
+  vacant: boolean
+  /** Path of the person's page, when they have one. */
+  person: string | null
+  email?: string
+  phone?: string
+  mobile?: string
+  note?: string
+  source?: string
+}
+
+/** A page with `kind: org-unit` in its front matter. */
+export interface OrgUnit {
+  /** Page path, relative to the wiki root. */
+  path: string
+  /** File name without .md; how other pages link to it. */
+  slug: string
+  title: string
+  code?: string
+  /** Slug of the parent org unit, if it has one and that page exists. */
+  parent: string | null
+  division?: string
+  successor?: string
+  teams: Array<{ name: string; lead?: string; note?: string }>
+  members: OrgMember[]
+  contested: boolean
+}
+
+/** A page with `kind: person` in its front matter. */
+export interface OrgPerson {
+  path: string
+  slug: string
+  name: string
+  /** Slug of their main org unit. */
+  org: string | null
+  alsoListed: string[]
+  worksWith: string[]
+  jobTitle?: string
+  role?: string
+  email?: string
+  phone?: string
+  office?: string
+  employer?: string
+  reportsTo?: string
+  contested: boolean
+}
+
+export interface OrgChartData {
+  units: OrgUnit[]
+  people: OrgPerson[]
+  /** Pages that say they are org units or people but whose front matter couldn't be read. */
+  errors: Array<{ path: string; message: string }>
+}
+
 type DistributiveOmit<T, K extends keyof any> = T extends unknown ? Omit<T, K> : never
 export type ChatEventBody = DistributiveOmit<ChatEvent, 'requestId'>

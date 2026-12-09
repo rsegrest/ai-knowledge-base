@@ -1,6 +1,6 @@
 import type {
   AppInfo, AppSettings, CertificateRequest, ChatEvent, ChatRequest, Contact, FileNode, IngestEvent, IngestRequest, ModelInfo,
-  ModelSuggestions, TestResult, UsageRange, UsageSummary
+  ModelSuggestions, OrgChartData, TestResult, UsageRange, UsageSummary
 } from './types'
 
 /** Everything the renderer can ask the main process to do. Implemented in src/preload/index.ts. */
@@ -25,6 +25,8 @@ export interface Api {
   foldersExist(paths: string[]): Promise<boolean[]>
   pickSources(folders: boolean): Promise<string[]>
   tree(): Promise<FileNode[]>
+  /** Org units and people from pages whose front matter has kind: org-unit or kind: person. */
+  orgChart(): Promise<OrgChartData>
   readFile(rel: string): Promise<string>
   writeFile(rel: string, content: string): Promise<void>
   openExternal(rel: string): Promise<string>

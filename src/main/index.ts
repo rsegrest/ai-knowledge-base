@@ -18,6 +18,7 @@ import { askSageCountTokens, clearAskSageTokens } from './providers/asksage'
 import { adoptNotesFolder, buildWikiContext, createNewWiki, inspectFolder, listWikiTree, readSchema, safeResolve } from './wiki/store'
 import { localMonth } from '@shared/dates'
 import { ingest } from './wiki/ingest'
+import { buildOrgChart } from './wiki/org'
 import { setupUserData } from './userData'
 import { loadPolicy } from './policy'
 import { UsageLedger, estimateTokens, estimateTokensFromChars, monthRange } from './usage/ledger'
@@ -279,6 +280,10 @@ function registerIpc(): void {
   ipcMain.handle('kb:tree', () => {
     const root = getSettings().knowledgeBasePath
     return root ? listWikiTree(root) : []
+  })
+  ipcMain.handle('kb:orgChart', () => {
+    const root = getSettings().knowledgeBasePath
+    return root ? buildOrgChart(root) : { units: [], people: [], errors: [] }
   })
   ipcMain.handle('kb:read', (_e, rel: string) => readFile(safeResolve(kbRoot(), rel), 'utf8'))
   ipcMain.handle('kb:write', async (_e, rel: string, content: string) => {

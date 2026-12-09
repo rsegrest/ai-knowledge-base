@@ -27,6 +27,7 @@ src/
       store.ts         folder layout, front matter, index.md/log.md, page search
       extract.ts       text from md/txt/code/html/pdf/docx
       ingest.ts        copy to raw/, ask the model for pages, write them, rebuild index
+      org.ts           org chart from pages with kind: org-unit / kind: person in front matter
   preload/index.ts     exposes window.api (context isolation on, no Node in the page)
   renderer/src/        React UI
     App.tsx            layout: sidebar (chats, files) | chat | documents, drag-and-drop
@@ -105,6 +106,10 @@ Development builds also read `AKB_MANAGED_SETTINGS=/path/to/file.json`; packaged
 
 Every chat, ingest, connection test and measurement request writes one row to `usage.sqlite` in the user-data folder: time, provider, model, input and output tokens, `reported` or `estimated`, kind, chat session id, latency and success. No prompt or answer text. The Usage panel shows this month by provider and model, a daily chart and a CSV export. Providers with a `usageSource` also show their own numbers (Ask Sage's monthly count; LiteLLM-style gateways' `/user/daily/activity`), cached for 15 minutes. "Measure" sends one fixed, one-line prompt to the active model, at most once a day per model.
 
+### Org chart
+
+The Org chart button reads the wiki itself, not a separate contact list: every page whose front matter has `kind: org-unit` or `kind: person` (`src/main/wiki/org.ts`). Org unit pages give `code`, `parent` (a wikilink to another org unit), `teams` and `members`; person pages give `org`, `job_title`, `email`, `phone`, `office` and so on. The default `SCHEMA.md` describes the format, so the assistant writes new people and orgs that way during ingest. Links are matched by file name, so `[[org-thermal]]`, `[[entities/org/org-thermal|Thermal]]` and `entities/org/org-thermal.md` all work. A parent that doesn't exist, or a loop of parents, makes a unit top-level instead of hiding it; pages whose front matter can't be read are listed in the view. Contact cards use the same Teams, Jabber, email and Slack links as the Contacts panel.
+
 ### Smartcards and client certificates
 
 When a site asks for a client certificate, the app shows a picker (subject, issuer, expiry, key usage, authentication certificates first) instead of Electron's default of silently taking the first one, and can remember the choice per host. The PIN prompt comes from the operating system; the app never sees it. Settings › Privacy clears web sign-in cookies and remembered choices. On Linux and WSL2, PIV cards need OpenSC registered in the NSS database (`modutil -dbdir sql:$HOME/.pki/nssdb -add OpenSC -libfile /usr/lib/x86_64-linux-gnu/opensc-pkcs11.so`), and WSL2 needs the reader passed through with `usbipd`.
@@ -120,7 +125,7 @@ When a site asks for a client certificate, the app shows a picker (subject, issu
 - Report and communication wizard (email, slides, report; PDF/Word/PowerPoint export), tracked and regenerated when sources change
 - Skills manager, user memory/profile of common tasks
 - WYSIWYG markdown editing, in-app Office viewing
-- Org charts (React Flow); directory sync for contacts (needs an approved Entra or LDAP registration)
+- Graphical org chart (boxes and lines, e.g. React Flow) on top of the current tree and cards; directory sync for contacts (needs an approved Entra or LDAP registration)
 - Sign-in with MSAL (system browser or WAM broker) for Microsoft 365 / Graph
 - Auto-detect which contact apps are installed and hide the rest
 - OCR for scanned PDFs, more file types (pptx, xlsx)

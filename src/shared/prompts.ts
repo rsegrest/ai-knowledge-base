@@ -46,6 +46,16 @@ sources: [raw/source-file.pdf]
 - \`concepts/thermal-vacuum-testing.md\`
 - lowercase-with-dashes.md
 
+### Organizations and people (the app's org chart reads these)
+- One page per organization in \`entities/org/\` (\`org-<code>.md\`), with \`kind: org-unit\` in front matter:
+  \`code\`, \`parent: "[[org-<code>]]"\` (leave out at the top), \`teams:\` (list of \`name\`, \`lead\`) and
+  \`members:\` (list of \`name\`, \`role\`, \`team\`, \`leader: true\` for leadership posts, \`vacant: true\`,
+  \`person: "[[person-<name>]]"\` when they have a page, \`email\`, \`phone\`, \`source\`).
+- A page per person only for people you actually work with, in \`entities/people/\` (\`person-<first>-<last>.md\`), with
+  \`kind: person\`: \`org: "[[org-<code>]]"\`, \`job_title\`, \`email\`, \`phone\`, \`office\`, and \`reports_to\` when known.
+  Everyone else is a row on their organization's page.
+- When sources disagree about someone's role, keep both and set \`contested: true\`.
+
 ### Style
 - Write for a colleague who is new to the subject.
 - Short sections, bullet lists and tables.
@@ -58,8 +68,11 @@ sources: [raw/source-file.pdf]
  */
 const FIRST_VERSION_SCHEMA = "# Knowledge base conventions\n\nThis file tells the assistant how to maintain this knowledge base. You can edit it.\n\n## Folders\n- `raw/` holds original documents exactly as they were added. Never change them.\n- `wiki/` holds pages the assistant writes. One topic per page.\n- `wiki/index.md` lists every page. The app rebuilds it after each change.\n- `wiki/log.md` records what was added and when.\n\n## Page format\nEvery wiki page starts with front matter:\n\n```\n---\ntitle: Human readable title\nsummary: One sentence describing the page.\nsources:\n  - raw/path/to/original.pdf\nupdated: 2026-01-31\n---\n```\n\nThen plain, well organised markdown. Link related pages with normal markdown links,\nfor example [Thermal vacuum testing](thermal-vacuum-testing.md).\n\n## Style\n- Write for a colleague who is new to the subject.\n- Prefer short sections, bullet lists and tables.\n- Keep facts traceable: every claim should come from a listed source.\n- When sources disagree, say so on the page and name both sources.\n- People, teams and projects each get their own page.\n"
 
+/** The previous default, before the org chart section was added. Untouched copies are treated as defaults too. */
+const ORG_LESS_SCHEMA = DEFAULT_SCHEMA.replace(/### Organizations and people[\s\S]*?\n\n(?=### Style)/, '')
+
 /** Default conventions files the app has shipped; identical copies don't count as the wiki's own. */
-export const LEGACY_DEFAULT_SCHEMAS = [FIRST_VERSION_SCHEMA, DEFAULT_SCHEMA]
+export const LEGACY_DEFAULT_SCHEMAS = [FIRST_VERSION_SCHEMA, ORG_LESS_SCHEMA, DEFAULT_SCHEMA]
 
 /** Folders a new wiki starts with, matching DEFAULT_SCHEMA. */
 export const DEFAULT_FOLDERS = ['raw', 'entities', 'concepts', 'comparisons', 'queries']

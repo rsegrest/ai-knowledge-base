@@ -2,7 +2,7 @@ import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { Api } from '@shared/api'
 import type {
   AppInfo, AppSettings, CertificateRequest, ChatEvent, ChatRequest, Contact, FileNode, IngestEvent, IngestRequest, ModelInfo,
-  ModelSuggestions, TestResult, UsageRange, UsageSummary
+  ModelSuggestions, OrgChartData, TestResult, UsageRange, UsageSummary
 } from '@shared/types'
 
 function on<T>(channel: string, fn: (payload: T) => void): () => void {
@@ -27,6 +27,7 @@ const api: Api = {
   foldersExist: (paths: string[]): Promise<boolean[]> => ipcRenderer.invoke('kb:exists', paths),
   pickSources: (folders: boolean): Promise<string[]> => ipcRenderer.invoke('kb:pickSources', folders),
   tree: (): Promise<FileNode[]> => ipcRenderer.invoke('kb:tree'),
+  orgChart: (): Promise<OrgChartData> => ipcRenderer.invoke('kb:orgChart'),
   readFile: (rel: string): Promise<string> => ipcRenderer.invoke('kb:read', rel),
   writeFile: (rel: string, content: string): Promise<void> => ipcRenderer.invoke('kb:write', rel, content),
   openExternal: (rel: string): Promise<string> => ipcRenderer.invoke('kb:openExternal', rel),

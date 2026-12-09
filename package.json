@@ -27,6 +27,7 @@
     "sbom": "npx --yes @cyclonedx/cyclonedx-npm@7 --omit dev --output-format JSON --output-file dist/sbom.cdx.json"
   },
   "dependencies": {
+    "js-yaml": "^4.3.3",
     "mammoth": "^1.13.1",
     "pdf-parse": "^2.4.5",
     "systeminformation": "^5.33.32"
@@ -34,6 +35,7 @@
   "devDependencies": {
     "@codemirror/lang-markdown": "^6.5.3",
     "@codemirror/view": "^6.44.2",
+    "@types/js-yaml": "^4.0.9",
     "@types/node": "^22.10.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",

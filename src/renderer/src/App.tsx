@@ -5,6 +5,7 @@ import { findPreset } from '@shared/presets'
 import Chat from './components/Chat'
 import CertificatePicker from './components/CertificatePicker'
 import ContactsPanel from './components/ContactsPanel'
+import OrgChart from './components/OrgChart'
 import FirstRunNotice, { noticeId } from './components/FirstRunNotice'
 import LocalModels from './components/LocalModels'
 import UsagePanel from './components/UsagePanel'
@@ -53,7 +54,7 @@ export default function App(): React.JSX.Element {
   const [settings, setSettings] = useState<AppSettings | null>(null)
   const [info, setInfo] = useState<AppInfo | null>(null)
   const [showSettings, setShowSettings] = useState(false)
-  const [panel, setPanel] = useState<'usage' | 'contacts' | 'models' | null>(null)
+  const [panel, setPanel] = useState<'usage' | 'contacts' | 'models' | 'org' | null>(null)
   const [tree, setTree] = useState<FileNode[]>([])
   // Chats belong to the wiki they were asked in; `wiki` records which one this list is for.
   const [chats, setChats] = useState<{ wiki: string | null; list: Session[] }>({ wiki: null, list: [newSession()] })
@@ -248,6 +249,7 @@ export default function App(): React.JSX.Element {
             {where.text}
           </span>
         )}
+        <button onClick={() => setPanel('org')}>Org chart</button>
         <button onClick={() => setPanel('usage')}>Usage</button>
         {info.contacts.channels.length > 0 && <button onClick={() => setPanel('contacts')}>Contacts</button>}
         <button onClick={() => setShowSettings(true)}>Settings</button>
@@ -326,6 +328,17 @@ export default function App(): React.JSX.Element {
       {panel === 'usage' && <UsagePanel onClose={() => setPanel(null)} />}
       {panel === 'contacts' && <ContactsPanel config={info.contacts} settings={settings} onClose={() => setPanel(null)} />}
       {panel === 'models' && <LocalModels onClose={() => setPanel(null)} />}
+      {panel === 'org' && (
+        <OrgChart
+          config={info.contacts}
+          settings={settings}
+          onClose={() => setPanel(null)}
+          onOpen={(p) => {
+            setPanel(null)
+            openFile(p)
+          }}
+        />
+      )}
       <CertificatePicker />
       {ingestPaths && (
         <IngestPanel

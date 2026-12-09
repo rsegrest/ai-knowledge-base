@@ -13,7 +13,8 @@ Runs on macOS, Windows and Linux (including WSL2). Works with online AI services
 - **Pick any AI provider.** Presets for Anthropic, OpenAI, Google Gemini, xAI Grok, OpenRouter, Ollama Cloud and Ask Sage, plus Ollama, LM Studio and llama.cpp on your own computer, or any OpenAI-compatible server. Fetches the model list for you, and only offers the local programs that are running. API keys are encrypted with your operating system's keychain.
 - **See what you use.** A Usage panel counts tokens by provider and model each month (counts only, never your text), with a daily chart and CSV export. The chat header shows where your questions are sent.
 - **Models for your computer.** Suggests local models that fit your RAM and graphics card, with their licenses.
-- **Contacts.** Keep contacts on your computer and open a Teams chat or call, Jabber, email or Slack with one click. Import from CSV or vCard.
+- **Org chart and contact cards.** If your wiki has pages for organizations and people (the default schema explains the format), the Org chart shows who is where, with a contact card for each person and one-click Teams, Jabber, email or Slack. Search finds anyone on any chart.
+- **Contacts.** Keep a private contact list on your computer too. Import from CSV or vCard.
 - **Organization builds.** Organizations can ship their own presets, branding and locked settings without changing this code; see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#build-flavors-and-private-overlays).
 
 ## Your knowledge base on disk
