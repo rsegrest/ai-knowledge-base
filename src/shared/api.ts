@@ -1,6 +1,6 @@
 import type {
   AppInfo, AppSettings, CertificateRequest, ChatEvent, ChatRequest, Contact, FileNode, IngestEvent, IngestRequest, ModelInfo,
-  ModelSuggestions, TestResult, UsageRange, UsageSummary
+  ModelSuggestions, TerminalEvent, TerminalStartRequest, TerminalStarted, TestResult, UsageRange, UsageSummary
 } from './types'
 
 /** Everything the renderer can ask the main process to do. Implemented in src/preload/index.ts. */
@@ -39,6 +39,13 @@ export interface Api {
   startIngest(req: IngestRequest): Promise<void>
   stopIngest(): Promise<void>
   onIngestEvent(fn: (e: IngestEvent) => void): () => void
+
+  /** Starts a shell in the open wiki's folder (or the home folder). */
+  terminalStart(req: TerminalStartRequest): Promise<TerminalStarted>
+  terminalWrite(id: string, data: string): void
+  terminalResize(id: string, cols: number, rows: number): void
+  terminalKill(id: string): void
+  onTerminalEvent(fn: (e: TerminalEvent) => void): () => void
 
   usageSummary(range?: UsageRange): Promise<UsageSummary>
   /** Saves the ledger for the range as CSV. Returns the file path, or null if cancelled. */

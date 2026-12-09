@@ -11,7 +11,7 @@ An Electron + React + TypeScript desktop app (electron-vite build, electron-buil
 Requires Node.js 22+.
 
 ```bash
-npm install            # postinstall downloads the Electron binary and rebuilds native deps
+npm install            # postinstall downloads the Electron binary (native deps use Node-API; nothing is rebuilt for Electron)
 npm run dev            # hot-reload dev app
 npm test               # vitest run (tests/**/*.test.ts)
 npx vitest run tests/store.test.ts        # single file
@@ -40,6 +40,8 @@ Three processes, with shared code imported via the `@shared` alias (configured i
 **Ingest** (`src/main/wiki/ingest.ts`): copy source into `raw/` → `extract.ts` pulls text (md/txt/code/csv/json/html, PDF via pdf-parse, docx via mammoth) → model replies with `=== PAGE ===` blocks (plus index lines) parsed by `parsePages(out, layout)` → pages written → `applyIndexEntries` files each new page under its heading in the wiki's index (anything left out goes under "Added by AI Knowledge Base"; app-managed indexes are rebuilt instead) → log appended. Changes to the output format must be made in both `INGEST_SYSTEM_PROMPT` and `parsePages`.
 
 **Chat retrieval:** `buildWikiContext` splits pages into heading sections (`pageSections`), scores them by keyword with rare terms weighted up (`searchSections`, no embeddings), and fills a character budget with the best sections (at most four per page), then the index in whatever room is left. It returns `SourceRef`s and `pagesSearched`, so chat can warn when a wiki has no pages. Ingest still uses whole pages (`searchPages`), since it rewrites them. Pages are every markdown file outside the sources folder, except `build/`, `dist/`, `out/`, `_archive/` and anything in the wiki's `.akbignore`. The model cites page paths as markdown links, which the renderer turns into links that open in the document pane.
+
+**Terminal** (`src/main/terminal.ts`, `src/renderer/src/components/TerminalPane.tsx`): xterm.js in the renderer, node-pty shells in main, started in the open wiki's folder; `terminal:write`/`terminal:resize`/`terminal:kill` are fire-and-forget `ipcRenderer.send`, output arrives as `terminal:data`/`terminal:exit`. Policy `disableTerminal` turns it off. node-pty must stay in `asarUnpack`, and packaging uses `npmRebuild: false`.
 
 App data (settings, encrypted keys) lives in a lowercase `ai-knowledge-base` folder; `src/main/userData.ts` sets this before app `ready` and migrates the legacy `AI Knowledge Base` folder.
 

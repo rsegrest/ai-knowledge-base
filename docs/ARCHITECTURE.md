@@ -17,6 +17,7 @@ src/
   main/                Node side: files, network, secrets
     index.ts           window, IPC handlers, kb-file:// protocol for images and PDFs
     settings.ts        settings JSON + API keys encrypted with Electron safeStorage
+    terminal.ts        built-in terminal: node-pty shells, one per terminal pane
     providers/         adapters: Anthropic Messages, OpenAI-compatible chat completions, Ask Sage
     policy.ts          reads the system-wide managed-settings.json
     usage/             SQLite usage ledger (metadata only) and UsageStatsProvider implementations
@@ -104,6 +105,12 @@ Development builds also read `AKB_MANAGED_SETTINGS=/path/to/file.json`; packaged
 ### Usage statistics
 
 Every chat, ingest, connection test and measurement request writes one row to `usage.sqlite` in the user-data folder: time, provider, model, input and output tokens, `reported` or `estimated`, kind, chat session id, latency and success. No prompt or answer text. The Usage panel shows this month by provider and model, a daily chart and a CSV export. Providers with a `usageSource` also show their own numbers (Ask Sage's monthly count; LiteLLM-style gateways' `/user/daily/activity`), cached for 15 minutes. "Measure" sends one fixed, one-line prompt to the active model, at most once a day per model.
+
+### Terminal
+
+The `>_` button (or Ctrl+\`) opens a terminal under the chat, running the user's own shell in the open wiki's folder (a login shell on macOS and Linux so `PATH` matches their Terminal app; PowerShell on Windows). It uses xterm.js in the renderer and node-pty in the main process; keystrokes go over `terminal:write`, output comes back as `terminal:data`. Hiding the pane keeps the shell running; switching wikis doesn't kill it, and the pane offers "Restart in <wiki>". Shells are killed when the page reloads, the window closes or the app quits. node-pty is loaded lazily, so a broken native build only disables the terminal. Set `disableTerminal: true` in managed settings to remove it.
+
+node-pty and @napi-rs/canvas use Node-API, so nothing needs rebuilding for Electron: `electron-builder.yml` sets `npmRebuild: false` and unpacks `node_modules/node-pty/**` from the asar (its `.node` file and macOS `spawn-helper` must be real files). **A flavor's own `electron-builder.yml` needs the same two settings.** node-pty ships prebuilt binaries for macOS and Windows; on Linux `npm install` compiles it, which needs `python3`, `make` and a C++ compiler.
 
 ### Smartcards and client certificates
 

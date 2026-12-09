@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Group, Panel, Separator, usePanelRef } from 'react-resizable-panels'
 import type { AppInfo, AppSettings, DataNotice, FileNode, ProviderConfig } from '@shared/types'
 import { findPreset } from '@shared/presets'
@@ -11,6 +11,7 @@ import UsagePanel from './components/UsagePanel'
 import DocumentPane from './components/DocumentPane'
 import FileTree from './components/FileTree'
 import IngestPanel from './components/IngestPanel'
+import TerminalPane from './components/TerminalPane'
 import Settings from './components/Settings'
 import WikiSwitcher from './components/WikiSwitcher'
 import { WikiFiles, flattenTree } from './lib/wikilinks'
@@ -67,6 +68,30 @@ export default function App(): React.JSX.Element {
   const [dragging, setDragging] = useState(false)
   const leftPanel = usePanelRef()
   const docPanel = usePanelRef()
+  const termPanel = usePanelRef()
+  // The terminal mounts on first use and then stays mounted (hidden when collapsed) so its shell keeps running.
+  const [terminalMounted, setTerminalMounted] = useState(false)
+  const terminalOpenedOnce = useRef(false)
+  const toggleTerminal = useCallback(() => {
+    setTerminalMounted(true)
+    const p = termPanel.current
+    if (!p) return
+    if (!p.isCollapsed()) return p.collapse()
+    // The first time, open at a comfortable height; afterwards restore whatever the user dragged it to.
+    if (terminalOpenedOnce.current) p.expand()
+    else p.resize('35')
+    terminalOpenedOnce.current = true
+  }, [termPanel])
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.ctrlKey && !e.altKey && !e.metaKey && e.code === 'Backquote') {
+        e.preventDefault()
+        toggleTerminal()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [toggleTerminal])
   const dark = useDarkMode(settings?.theme)
 
   useEffect(() => {
@@ -250,6 +275,11 @@ export default function App(): React.JSX.Element {
         )}
         <button onClick={() => setPanel('usage')}>Usage</button>
         {info.contacts.channels.length > 0 && <button onClick={() => setPanel('contacts')}>Contacts</button>}
+        {!info.policy.disableTerminal && (
+          <button className="icon" title="Show or hide the terminal (Ctrl+`)" onClick={toggleTerminal}>
+            {'>_'}
+          </button>
+        )}
         <button onClick={() => setShowSettings(true)}>Settings</button>
         <button className="icon" title="Show or hide documents" onClick={() => (docPanel.current?.isCollapsed() ? docPanel.current.expand() : docPanel.current?.collapse())}>
           ▤
@@ -301,8 +331,18 @@ export default function App(): React.JSX.Element {
           </div>
         </Panel>
         <Separator className="sep-v" />
-        <Panel id="chat" minSize="25">
-          <Chat key={active.id} session={active} onChange={updateSession} onOpen={openFile} ready={ready} onOpenSettings={() => setShowSettings(true)} />
+        <Panel id="center" minSize="25">
+          <Group orientation="vertical">
+            <Panel id="chat" minSize="20">
+              <Chat key={active.id} session={active} onChange={updateSession} onOpen={openFile} ready={ready} onOpenSettings={() => setShowSettings(true)} />
+            </Panel>
+            <Separator className="sep-h" />
+            <Panel id="terminal" panelRef={termPanel} defaultSize="0" minSize="15" collapsible collapsedSize={0}>
+              {terminalMounted && !info.policy.disableTerminal && (
+                <TerminalPane wiki={settings.knowledgeBasePath} dark={dark} onHide={() => termPanel.current?.collapse()} />
+              )}
+            </Panel>
+          </Group>
         </Panel>
         <Separator className="sep-v" />
         <Panel id="docs" panelRef={docPanel} defaultSize="34" minSize="18" collapsible collapsedSize={0}>

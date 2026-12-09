@@ -176,6 +176,8 @@ export interface ManagedSettings {
   settings?: Partial<Pick<AppSettings, 'customSystemPrompt' | 'theme' | 'mailHandler'>>
   /** More origin countries (ISO 3166 alpha-2) to leave out of local model suggestions. */
   excludeModelOrigins?: string[]
+  /** Remove the built-in terminal. */
+  disableTerminal?: boolean
 }
 
 export interface AppInfo {
@@ -365,3 +367,16 @@ export interface CertificateRequest {
 
 type DistributiveOmit<T, K extends keyof any> = T extends unknown ? Omit<T, K> : never
 export type ChatEventBody = DistributiveOmit<ChatEvent, 'requestId'>
+
+export interface TerminalStartRequest {
+  id: string
+  cols: number
+  rows: number
+}
+
+export interface TerminalStarted {
+  shell: string
+  cwd: string
+}
+
+export type TerminalEvent = { id: string; data: string } | { id: string; exitCode: number }
