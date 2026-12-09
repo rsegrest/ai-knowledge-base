@@ -108,6 +108,8 @@ export interface FileNode {
   /** Relative to the knowledge base root, forward slashes. */
   path: string
   isDir: boolean
+  /** Set on top-level nodes only: what this entry is in the wiki's layout. */
+  role?: 'raw' | 'pages' | 'schema'
   children?: FileNode[]
 }
 

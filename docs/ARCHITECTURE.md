@@ -43,20 +43,21 @@ electron-builder.yml   Mac dmg/zip, Windows NSIS + portable, Linux AppImage + de
 
 | LLM Wiki idea | Here |
 | --- | --- |
-| Raw sources are immutable | `raw/`, copied on ingest; the viewer opens them read-only |
-| The model owns the wiki | `wiki/*.md`, written by `ingest.ts` from the model's `=== PAGE ===` blocks |
-| Schema file | `AGENTS.md`, created from `DEFAULT_SCHEMA`, sent with every request, user-editable |
-| index.md | Rebuilt by the app from page front matter, not by the model, so it never drifts |
-| log.md | Appended by the app after each ingest |
-| Query | `buildWikiContext` picks pages by term score, the model answers and cites paths |
+| Raw sources are immutable | `raw/` (or `sources/`), copied on ingest; the viewer opens them read-only; the model can't write there |
+| The model owns the wiki | Pages written by `ingest.ts` from the model's `=== PAGE ===` blocks, in the wiki's own folders |
+| Schema file | `SCHEMA.md`, `CLAUDE.md` and/or `AGENTS.md`, sent with every request; `detectLayout` finds them |
+| index.md | The wiki's own index. The AI files each new page's line under the right heading and the app inserts it; an app-made index is rebuilt |
+| log.md | Appended after each ingest as `## [YYYY-MM-DD] ingest \| file` |
+| Query | `buildWikiContext` sends the index plus the best-matching pages; the model answers and cites paths |
 
-Answers cite `wiki/...` and `raw/...` paths as markdown links; the renderer turns those into links that open the file in the document pane.
+Answers cite page and `raw/...` paths; the renderer turns those, `[[wikilinks]]` and `^[raw/...]` citations into links that open the file in the document pane.
 
 ## Decisions that are guesses (please confirm or change)
 
 - **App name** "AI Knowledge Base", from the repo name. App id `io.github.rsegrest.aiknowledgebase`.
 - **License** MIT.
-- **Schema file name** `AGENTS.md` (vendor-neutral) rather than `CLAUDE.md`.
+- **Existing wikis are opened as they are.** The layout is detected (pages at the top level or in `wiki/`; `SCHEMA.md`, `CLAUDE.md` and `AGENTS.md` all read as conventions; the wiki's own `index.md` and `log.md`). Nothing is created in a non-empty folder without asking. An index the app did not create is never rebuilt: the AI writes an index line for each new or changed page under the heading where it belongs, and the app inserts or replaces just those lines (anything it leaves out goes under "Added by AI Knowledge Base" at the end).
+- **New wikis use the common top-level layout**: `SCHEMA.md`, `index.md`, `log.md`, `raw/`, `entities/`, `concepts/`, `comparisons/`, `queries/`, with `[[wikilinks]]`.
 - **Three adapters cover all presets.** Gemini, Grok, OpenRouter, Ollama, LM Studio and llama.cpp all expose OpenAI-compatible endpoints. Ask Sage has its own API (`/server/query`, `x-access-tokens`), so it gets its own adapter; it answers in one piece rather than streaming.
 - **Usage ledger in SQLite** (`node:sqlite`, built into Electron's Node), metadata only. Token counts the provider reports are stored as `reported`; otherwise the app estimates at about four characters per token and marks the row `estimated`.
 - **Renderer is sandboxed.** The preload is built as CommonJS (`out/preload/index.cjs`) because sandboxed preloads can't be ES modules.

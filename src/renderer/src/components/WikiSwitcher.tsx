@@ -35,6 +35,7 @@ export default function WikiSwitcher({ settings, locked, onSwitch, onForget }: P
       await onSwitch(path)
       setOpen(false)
     } catch (e) {
+      if (String(e).includes('CANCELLED')) return
       setError(String((e as Error).message).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''))
     }
   }

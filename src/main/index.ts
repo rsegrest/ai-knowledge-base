@@ -7,7 +7,7 @@ import type {
   AppInfo, AppSettings, ChatEventBody, ChatRequest, Contact, IngestRequest, ProviderConfig, ProviderPreset, TestResult, UsageRange,
   UsageRecord, UsageSummary
 } from '@shared/types'
-import { buildChatSystemPrompt } from '@shared/prompts'
+import { DEFAULT_FOLDERS, buildChatSystemPrompt } from '@shared/prompts'
 import { PROVIDER_PRESETS, findPreset } from '@shared/presets'
 import { allowedPresets, providerAllowed } from '@shared/policy'
 import { CONTACT_SCHEMES, contactsFromCsv, contactsFromVcard } from '@shared/contacts'
@@ -15,7 +15,7 @@ import { pickProfile, suggestModels } from '@shared/models'
 import { getApiKey, getProviderEmail, getSettings, saveSettings, setApiKey, setForcedSettings, setProviderEmail } from './settings'
 import { explainError, listModels, streamChat, type Connection, type Usage } from './providers'
 import { askSageCountTokens, clearAskSageTokens } from './providers/asksage'
-import { buildWikiContext, ensureKnowledgeBase, listTree, readSchema, safeResolve } from './wiki/store'
+import { buildWikiContext, createNewWiki, inspectFolder, listWikiTree, readSchema, safeResolve } from './wiki/store'
 import { ingest } from './wiki/ingest'
 import { setupUserData } from './userData'
 import { loadPolicy } from './policy'
@@ -125,17 +125,38 @@ function watchKnowledgeBase(): void {
   }
 }
 
+/**
+ * Opening a folder never adds files to an existing wiki. An empty folder becomes a new wiki;
+ * a folder with files but no wiki pages is only set up after the user agrees.
+ */
+async function prepareFolder(root: string): Promise<void> {
+  const kind = inspectFolder(root)
+  if (kind === 'wiki') return
+  if (kind === 'other') {
+    const { response } = await dialog.showMessageBox(win!, {
+      type: 'question',
+      buttons: ['Start a new wiki here', 'Cancel'],
+      defaultId: 1,
+      cancelId: 1,
+      message: 'This folder has files but no wiki pages.',
+      detail: `Start a new wiki in it? This adds SCHEMA.md, index.md, log.md and the folders ${DEFAULT_FOLDERS.map((f) => `${f}/`).join(', ')}. Files already in the folder are not changed.`
+    })
+    if (response !== 0) throw new Error('CANCELLED')
+  }
+  createNewWiki(root)
+}
+
 function registerIpc(): void {
   ipcMain.handle('app:info', () => appInfo())
   ipcMain.handle('settings:get', () => getSettings())
-  ipcMain.handle('settings:save', (_e, patch: Partial<AppSettings>) => {
+  ipcMain.handle('settings:save', async (_e, patch: Partial<AppSettings>) => {
     const before = getSettings().knowledgeBasePath
     const switching = patch.knowledgeBasePath !== undefined && patch.knowledgeBasePath !== before
     if (switching && running.has('ingest'))
       throw new Error('Documents are still being added to this wiki. Wait for that to finish, or stop it, before switching.')
     if (switching && patch.knowledgeBasePath) {
       if (!existsSync(patch.knowledgeBasePath)) throw new Error(`The folder ${patch.knowledgeBasePath} can't be found. Is the drive connected?`)
-      ensureKnowledgeBase(patch.knowledgeBasePath)
+      await prepareFolder(patch.knowledgeBasePath)
       const recents = patch.recentKnowledgeBases ?? getSettings().recentKnowledgeBases
       patch = {
         ...patch,
@@ -240,7 +261,7 @@ function registerIpc(): void {
   })
   ipcMain.handle('kb:tree', () => {
     const root = getSettings().knowledgeBasePath
-    return root ? listTree(root) : []
+    return root ? listWikiTree(root) : []
   })
   ipcMain.handle('kb:read', (_e, rel: string) => readFile(safeResolve(kbRoot(), rel), 'utf8'))
   ipcMain.handle('kb:write', async (_e, rel: string, content: string) => {
@@ -538,13 +559,6 @@ app.whenReady().then(() => {
   const root = getSettings().knowledgeBasePath
   if (root && !getSettings().recentKnowledgeBases.includes(root))
     saveSettings({ recentKnowledgeBases: [root, ...getSettings().recentKnowledgeBases] })
-  if (root) {
-    try {
-      ensureKnowledgeBase(root)
-    } catch {
-      /* folder may be on an unplugged drive; the UI will ask again */
-    }
-  }
   watchKnowledgeBase()
   createWindow()
   app.on('activate', () => {

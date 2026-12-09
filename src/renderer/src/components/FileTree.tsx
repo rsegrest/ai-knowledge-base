@@ -7,15 +7,17 @@ interface Props {
   onOpen: (path: string) => void
 }
 
-const LABELS: Record<string, string> = {
-  raw: 'Original files',
-  wiki: 'Wiki pages',
-  'AGENTS.md': 'Conventions (AGENTS.md)'
+function labelFor(node: FileNode, depth: number): string {
+  if (depth !== 0) return node.name
+  if (node.role === 'schema') return `Conventions (${node.name})`
+  if (node.role === 'raw') return 'Original files'
+  if (node.role === 'pages' && node.name === 'wiki') return 'Wiki pages'
+  return node.name
 }
 
 function Row({ node, depth, activePath, onOpen }: { node: FileNode; depth: number } & Omit<Props, 'nodes'>): React.JSX.Element {
-  const [open, setOpen] = useState(depth === 0 && node.name === 'wiki')
-  const label = depth === 0 ? (LABELS[node.name] ?? node.name) : node.name
+  const [open, setOpen] = useState(depth === 0 && node.role === 'pages')
+  const label = labelFor(node, depth)
   return (
     <>
       <div

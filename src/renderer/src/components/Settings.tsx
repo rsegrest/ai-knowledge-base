@@ -231,7 +231,12 @@ export default function Settings({ info, settings, onChange, onClose, onShowLoca
             <button
               onClick={async () => {
                 const p = await window.api.chooseKnowledgeBase()
-                if (p) onChange(await window.api.saveSettings({ knowledgeBasePath: p }))
+                if (!p) return
+                try {
+                  onChange(await window.api.saveSettings({ knowledgeBasePath: p }))
+                } catch (e) {
+                  if (!String(e).includes('CANCELLED')) alert(String((e as Error).message ?? e))
+                }
               }}
             >
               Change…

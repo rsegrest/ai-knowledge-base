@@ -20,7 +20,7 @@ function Viewer({ path, onOpen, dark }: { path: string; onOpen: (p: string) => v
   const [draft, setDraft] = useState('')
   const [editing, setEditing] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const readOnly = path.startsWith('raw/') || path === 'wiki/index.md'
+  const readOnly = path.startsWith('raw/')
 
   useEffect(() => {
     setEditing(false)

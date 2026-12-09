@@ -193,3 +193,5 @@ progress { height: 10px; }
 .modal label.cert { display: flex; gap: 8px; align-items: flex-start; padding: 8px; border: 1px solid var(--border); border-radius: 6px; font-weight: normal; }
 .modal label.cert input, .modal label.inline input { width: auto; }
 .modal label.inline { display: flex; gap: 6px; align-items: center; font-weight: normal; }
+.kb-link.missing { color: var(--muted); text-decoration: underline dotted; cursor: help; }
+.chip.plain { border: 1px solid var(--border); display: inline-block; margin: 2px; }
